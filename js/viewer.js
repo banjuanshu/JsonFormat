@@ -240,13 +240,13 @@ function load() {
     document.body.innerHTML =
         '<main class="workspace" id="main-container">' +
         '<section class="panel" id="json-container">' +
-        '<div id="editor-toolbar" role="group" aria-label="JSON tools">' +
-        '<div class="view-modes"><button id="parsed" aria-pressed="true">Formatted</button>' +
-        '<button id="raw" aria-pressed="false">Raw</button></div>' +
-        '<button id="history-toggle" aria-label="History" aria-controls="right-panel">' +
-        uiIcon('history') + '<span>History</span></button><button id="btn-theme"></button></div>' +
         '<div class="tree-pane" id="json-content"></div><pre id="raw-json" hidden></pre></section>' +
-        '<aside id="right-panel"><div id="resize-handle"></div><div class="panel">' +
+        '<aside id="right-panel" class="collapsed"><div id="resize-handle"></div><div class="panel">' +
+        '<div id="editor-toolbar" role="group" aria-label="JSON tools">' +
+        '<div class="view-modes"><button id="parsed" aria-label="Formatted" title="Formatted" aria-pressed="true">' + uiIcon('tree') + '</button>' +
+        '<button id="raw" aria-label="Raw" title="Raw" aria-pressed="false">' + uiIcon('code') + '</button></div>' +
+        '<button id="history-toggle" aria-label="History" aria-controls="history-list">' +
+        uiIcon('history') + '</button><button id="btn-theme"></button></div>' +
         '<div class="toolbar"><h2>' + uiIcon('history') + 'History <span id="history-count"></span></h2>' +
         '<button id="clear-history-btn">Clear all</button>' +
         '<button id="close-history" aria-label="Hide history" title="Hide history">' + uiIcon('close') +
