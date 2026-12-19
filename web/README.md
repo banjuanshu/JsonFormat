@@ -1,0 +1,43 @@
+# 独立网页版
+
+站点为 `json.001024.com`。根路径和 `/editor.html` 复用扩展的编辑器。浏览器在本地解析 JSON，站点只提供静态资源，主题偏好保存在当前站点的 localStorage 中。
+
+## 自动发布
+
+私有仓库 [xxx/JsonFormat](https://git.banjuanshu.com/xxx/JsonFormat) 使用 Gitea Actions。提交更改后执行以下命令。
+
+```bash
+git push gitea master
+```
+
+推送到 Gitea 的 `master` 时，编辑器页面、引用的资源、容器构建文件、发布脚本或工作流发生变化会触发部署。完整路径见 [deploy.yml](../.gitea/workflows/deploy.yml)。也可在 Actions 中选择 **Deploy JSON Editor**，手动运行 `master` 分支。
+
+阿里云 Runner 检出触发提交，使用提交 SHA 标记镜像并运行 `web/deploy.sh`。GitHub 的 `origin` 保持独立，单独推送到 GitHub 不会发布网站。
+
+## 手动发布
+
+在服务器项目目录执行以下命令。需要 Docker、Bash 和 flock。
+
+```bash
+bash web/deploy.sh
+docker inspect -f '{{.State.Health.Status}}' json-editor
+curl -fsS http://127.0.0.1:8091/health >/dev/null
+```
+
+脚本默认用 UTC 时间标记镜像，可传入唯一标签。构建完成后替换单个 `json-editor` 容器，健康检查通过后更新 `json-editor:latest`，启动失败时尝试恢复原镜像。
+
+从开发机发布时，先将以下文件同步到服务器的 `/opt/json-editor`，保持相对路径。将 `$JSON_HOST` 设置为本机已配置的 SSH 主机别名。
+
+```bash
+set -o pipefail
+COPYFILE_DISABLE=1 tar -cf - editor.html css/editor.css css/json-core.css \
+    js/editor.js js/ui.js js/formatter.js img/json48.png \
+    web/Dockerfile web/Dockerfile.dockerignore web/deploy.sh web/nginx.conf |
+  ssh "$JSON_HOST" 'cd /opt/json-editor && tar -xf - && bash web/deploy.sh'
+```
+
+## 入口与证书
+
+OpenResty 将请求转发到宿主机回环地址 `127.0.0.1:8091`。域名解析、HTTP 验证路径和 TLS 证书由服务器单独维护。发布页面时无需重载 OpenResty。浏览器剪贴板功能需要 HTTPS 或 localhost。
+
+扩展打包仍使用 `node build.js`，不包含本目录。

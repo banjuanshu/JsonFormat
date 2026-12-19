@@ -2,7 +2,7 @@
    "manifest_version": 3,
    "name": "JSON Format - Easy & Powerful Viewer",
    "description": "Lightweight JSON formatter for Chrome. Features include collapsible trees, history records, and side-by-side comparison.",
-   "version": "3.0",
+   "version": "3.1",
    "content_scripts": [
       {
          "all_frames": true,
@@ -13,6 +13,7 @@
          ],
          "js": [
             "js/formatter.js",
+            "js/ui.js",
             "js/viewer.js"
          ],
          "run_at": "document_idle"

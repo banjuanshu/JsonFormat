@@ -1,0 +1,39 @@
+name: Deploy JSON Editor
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - editor.html
+      - css/editor.css
+      - css/json-core.css
+      - js/editor.js
+      - js/ui.js
+      - js/formatter.js
+      - img/json48.png
+      - web/Dockerfile
+      - web/Dockerfile.dockerignore
+      - web/nginx.conf
+      - web/deploy.sh
+      - .gitea/workflows/deploy.yml
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    runs-on: [self-hosted, aliyun]
+    steps:
+      - name: Check out the triggering commit
+        env:
+          REPO_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          set -eu
+          git init -q
+          git remote add origin "http://gitea:3000/${GITHUB_REPOSITORY}.git"
+          git -c credential.helper='!f() { printf "username=oauth2\npassword=%s\n" "$REPO_TOKEN"; }; f' \
+              fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Build, deploy and check the web container
+        run: bash web/deploy.sh "$GITHUB_SHA"

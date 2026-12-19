@@ -1,55 +1,41 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>JSON Format Options</title>
-    <style>
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-            padding: 20px;
-            max-width: 600px;
-            margin: 0 auto;
-            color: #333;
-        }
-        h1 {
-            font-size: 20px;
-            border-bottom: 1px solid #eee;
-            padding-bottom: 10px;
-        }
-        .option-group {
-            margin-bottom: 20px;
-        }
-        label {
-            display: block;
-            margin-bottom: 10px;
-            font-weight: bold;
-        }
-        select {
-            padding: 5px;
-            font-size: 14px;
-            width: 200px;
-        }
-        .status {
-            margin-top: 10px;
-            color: green;
-            font-size: 13px;
-            opacity: 0;
-            transition: opacity 0.5s;
-        }
-    </style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>JSON Format Settings</title>
+    <link rel="stylesheet" href="css/json-core.css">
+    <link rel="stylesheet" href="css/options.css">
 </head>
 <body>
-    <h1>JSON Format Options</h1>
-    
-    <div class="option-group">
-        <label for="theme">Theme</label>
-        <select id="theme">
-            <option value="light">Light (Default)</option>
-            <option value="dark">Dark</option>
-        </select>
-    </div>
-
-    <div id="status" class="status">Options saved.</div>
-
-    <script src="js/options.js"></script>
+<main>
+    <h1>Appearance</h1>
+    <p>Choose a theme for the editor, JSON viewer and comparisons.</p>
+    <fieldset>
+        <legend>Theme</legend>
+        <label>
+            <span class="preview preview-light"></span>
+            <span class="choice"><input type="radio" id="light" name="theme" value="light" checked>Light</span>
+        </label>
+        <label>
+            <span class="preview preview-dark"></span>
+            <span class="choice"><input type="radio" id="dark" name="theme" value="dark">Dark</span>
+        </label>
+    </fieldset>
+    <footer>
+        <span id="status" role="status"></span>
+        <a href="editor.html">Open editor <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+    </footer>
+</main>
+<template id="example">
+    <span class="window-bar"><i></i><i></i><i></i></span>
+    <code>{
+    <span class="property">"name"</span>: <span class="type-string">"Atlas"</span>,
+    <span class="property">"version"</span>: <span class="type-number">3</span>,
+    <span class="property">"active"</span>: <span class="type-boolean">true</span>
+}</code>
+</template>
+<script src="js/ui.js"></script>
+<script src="js/options.js"></script>
 </body>
 </html>

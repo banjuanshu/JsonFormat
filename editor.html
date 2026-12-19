@@ -2,35 +2,78 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>JSON Editor</title>
+    <link rel="icon" href="img/json48.png">
     <link rel="stylesheet" href="css/json-core.css">
-    <link rel="stylesheet" href="css/json.css">
     <link rel="stylesheet" href="css/editor.css">
 </head>
 <body>
-
-<div id="input-pane">
-    <textarea id="json-input" placeholder="Paste JSON here..."></textarea>
-    <div id="error-msg"></div>
-</div>
-
-<div id="output-wrapper">
-    <div id="editor-toolbar" class="json-toolbar">
-        <div class="btn-group">
-            <button id="btn-toggle-nodes" class="toolbar-btn">
-                <span>↕️</span> <span>Expand/Collapse</span>
+<main class="workspace">
+    <section class="panel" id="input-pane">
+        <div class="toolbar">
+            <h2>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>
+                <label for="json-input">JSON input</label>
+            </h2>
+            <button id="btn-format" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M8 10h13M8 15h9M3 20h12"/></svg>
+                Format
             </button>
-            <button id="btn-copy" class="toolbar-btn">
-                <span>📋</span> <span>Copy</span>
+            <button id="btn-clear" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></svg>
+                Clear
+            </button>
+            <button id="btn-theme"></button>
+        </div>
+        <div class="source">
+            <div id="lines" aria-hidden="true">1</div>
+            <textarea id="json-input" placeholder="Paste or type JSON here…" spellcheck="false" wrap="off" aria-describedby="error-msg" autofocus></textarea>
+        </div>
+        <div id="error-msg" role="alert"></div>
+        <footer>
+            <span id="line-count"></span>
+            <span id="size"></span>
+            <span id="validation" role="status"></span>
+        </footer>
+    </section>
+
+    <section class="panel" id="output-wrapper">
+        <div class="toolbar" id="editor-toolbar">
+            <h2>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="14" y="3" width="7" height="6" rx="1"/><rect x="14" y="15" width="7" height="6" rx="1"/><path d="M9 6h5M6 9v7q0 2 2 2h6"/></svg>
+                Tree view
+            </h2>
+        </div>
+        <div id="output-pane" class="tree-pane"></div>
+        <div id="empty">
+            <svg class="illustration" viewBox="0 0 240 144" aria-hidden="true">
+                <g stroke="currentColor">
+                    <path d="M10 78h220M123 8v127" stroke-dasharray="2 6"/>
+                    <rect x="45" y="31" width="116" height="87" rx="10" fill="var(--tint)" transform="rotate(-10 103 74)"/>
+                    <rect x="63" y="20" width="120" height="94" rx="10" fill="var(--bg-color)"/>
+                    <path d="M64 42h118"/>
+                    <path d="M76 31h.1m7 0h.1m7 0h.1" stroke-width="4"/>
+                    <path d="M82 57v37h11M82 76h11"/>
+                </g>
+                <path d="M82 57h28m-10 19h22m-22 18h37" stroke="var(--accent)" stroke-width="5"/>
+                <path d="M120 57h28m-16 19h16" stroke="currentColor" stroke-width="5"/>
+                <rect x="149" y="81" width="48" height="46" rx="12" fill="var(--primary)" stroke="var(--bg-color)" stroke-width="4"/>
+                <path d="M169 95q-5 0-5 5 0 4-3 4 3 0 3 4 0 5 5 5m8-18q5 0 5 5 0 4 3 4-3 0-3 4 0 5-5 5" stroke="white" stroke-width="2.5"/>
+                <path d="M202 43h10m-5-5v10M23 93h8m-4-4v8" stroke="var(--accent)"/>
+            </svg>
+            <strong></strong>
+            <p></p>
+            <button id="btn-sample">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6Q4 2 4 4v16q0 2 2 2h12q2 0 2-2V8ZM14 2v6h6M8 12h8m-8 4h5"/></svg>
+                Load sample JSON
             </button>
         </div>
-    </div>
-    <div id="output-pane">
-        <div id="json"></div>
-    </div>
-</div>
+    </section>
+</main>
 
 <script src="js/formatter.js"></script>
+<script src="js/ui.js"></script>
 <script src="js/editor.js"></script>
 </body>
 </html>

@@ -1,27 +1,21 @@
-// Saves options to chrome.storage
-function save_options() {
-  var theme = document.getElementById('theme').value;
-  chrome.storage.local.set({
-    theme: theme
-  }, function() {
-    // Update status to let user know options were saved.
-    var status = document.getElementById('status');
-    status.style.opacity = '1';
-    setTimeout(function() {
-      status.style.opacity = '0';
-    }, 750);
-  });
+initTheme();
+
+const example = document.getElementById('example');
+for (const preview of document.querySelectorAll('.preview')) {
+    preview.setAttribute('aria-hidden', 'true');
+    preview.appendChild(example.content.cloneNode(true));
 }
 
-// Restores select box and checkbox state using the preferences
-// stored in chrome.storage.
-function restore_options() {
-  chrome.storage.local.get({
-    theme: 'light' // Default value
-  }, function(items) {
-    document.getElementById('theme').value = items.theme;
-  });
-}
-
-document.addEventListener('DOMContentLoaded', restore_options);
-document.getElementById('theme').addEventListener('change', save_options);
+const statusMessage = document.getElementById('status');
+let timer;
+document.querySelector('fieldset').onchange = async event => {
+    clearTimeout(timer);
+    try {
+        await saveTheme(event.target.value);
+        statusMessage.textContent = window.chrome?.storage ? 'Theme saved.' : 'Preview only.';
+        timer = setTimeout(() => statusMessage.textContent = '', 1500);
+    } catch {
+        applyTheme(document.body.classList.contains('theme-dark') ? 'dark' : 'light');
+        statusMessage.textContent = 'Could not save the theme.';
+    }
+};

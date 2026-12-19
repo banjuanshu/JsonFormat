@@ -46,68 +46,46 @@ function buildChildren(left, right, type) {
         for (var i = 0; i < len; i++) children.push(buildDiffTree(left ? left[i] : undefined, right ? right[i] : undefined, i));
     } else {
         var leftKeys = left ? Object.keys(left) : [], rightKeys = right ? Object.keys(right) : [];
-        var keys = leftKeys.slice(), leftKeySet = {};
-        leftKeys.forEach(function(k){ leftKeySet[k] = true; });
-        rightKeys.forEach(function(k) { if (!leftKeySet.hasOwnProperty(k)) keys.push(k); });
-        keys.forEach(function(k) { children.push(buildDiffTree(left ? left[k] : undefined, right ? right[k] : undefined, k)); });
+        const keys = new Set([...leftKeys, ...rightKeys]);
+        for (const key of keys) {
+            const a = left && Object.hasOwn(left, key) ? left[key] : undefined;
+            const b = right && Object.hasOwn(right, key) ? right[key] : undefined;
+            children.push(buildDiffTree(a, b, key));
+        }
     }
     return children;
 }
 
-/**
- * Single Side Diff Renderer
- * @param {boolean} isLast - Whether this is the last item in a collection
- * @param {boolean} isRoot - Whether this is the top-level node
- */
+// Both sides include the same rows. A missing value occupies a hidden row,
+// so the next key stays aligned even when a whole subtree is folded.
 function renderSingleSideDiff(node, side, isLast, isRoot) {
-    if (side === 'left' && node.status === 'right-only') return '';
-    if (side === 'right' && node.status === 'left-only') return '';
-
-    var className = 'hoverable';
-    if (node.status === 'changed') className += ' diff-changed';
-    else if (side === 'left' && node.status === 'left-only') className += ' diff-added'; 
-    else if (side === 'right' && node.status === 'right-only') className += ' diff-removed'; 
-
-    var val = (side === 'left') ? node.leftVal : node.rightVal;
-    var keyHtml = '';
-    if (node.key !== undefined && node.key !== null && isNaN(node.key)) {
-        keyHtml = '<span class="property">' + htmlEncode(node.key) + '</span>: ';
-    }
-    
-    var output = '<div class="' + className + '">' + keyHtml;
-
-    if (node.type === 'object' || node.type === 'array') {
-        var openChar = (node.type === 'array') ? '[' : '{', closeChar = (node.type === 'array') ? ']' : '}';
-        // Remove collapser if it's the root node to avoid redundant icons
-        var collapserHtml = isRoot ? '' : '<div class="collapser"></div>';
-        
-        output += collapserHtml + openChar + '<span class="ellipsis"></span>';
-        output += '<ul class="' + (node.type === 'array' ? 'array' : 'obj') + ' collapsible">';
-        
-        if (node.children) {
-            var visibleChildren = [];
-            for (var i = 0; i < node.children.length; i++) {
-                var child = node.children[i];
-                if ((side === 'left' && child.status === 'right-only') || (side === 'right' && child.status === 'left-only')) continue;
-                visibleChildren.push(child);
-            }
-            for (var i = 0; i < visibleChildren.length; i++) {
-                output += '<li>' + renderSingleSideDiff(visibleChildren[i], side, i === visibleChildren.length - 1, false) + '</li>';
-            }
+    const left = side === 'left';
+    const value = left ? node.leftVal : node.rightVal;
+    const missing = left ? 'right-only' : 'left-only';
+    const status = node.status === missing ? 'diff-gap' : {
+        'left-only': 'diff-added', 'right-only': 'diff-removed', changed: 'diff-changed'
+    }[node.status] || '';
+    let html = '<div class="hoverable ' + status + '">';
+    if (typeof node.key === 'string') html += decorateWithSpan(JSON.stringify(node.key), 'property') + ': ';
+    if (node.children) {
+        const array = node.type === 'array';
+        const visible = node.children.filter(child => child.status !== missing);
+        const last = visible[visible.length - 1];
+        if (node.children.length && !isRoot) {
+            const label = typeof node.key === 'number' ? 'Item ' + (node.key + 1) : node.key;
+            html += '<button class="collapser" aria-expanded="true" aria-label="' + htmlEncode(label) + '"></button>';
         }
-        output += '</ul>' + closeChar + (isLast || isRoot ? '' : ',');
+        html += (array ? '[' : '{') + '<span class="ellipsis" data-count="' + visible.length + '"></span>';
+        html += '<ul class="collapsible">';
+        for (const child of node.children) {
+            html += '<li>' + renderSingleSideDiff(child, side, child === last, false) + '</li>';
+        }
+        html += '</ul>' + (array ? ']' : '}');
     } else {
-        output += valueToHTML(val) + (isLast || isRoot ? '' : ',');
+        html += value && typeof value === 'object' ? htmlEncode(JSON.stringify(value)) : valueToHTML(value);
     }
-    output += '</div>';
-    return output;
+    return html + (isLast || isRoot ? '' : ',') + '</div>';
 }
-
-function renderFullDiffView(diffRoot, side) {
-    return '<div id="json">' + renderSingleSideDiff(diffRoot, side, true, true) + '</div>';
-}
-
-// --- App Logic ---
 
 function saveHistory(jsonObj) {
     try {
@@ -123,379 +101,180 @@ function saveHistory(jsonObj) {
     } catch (e) { }
 }
 
-function getStoredWidth() {
-    return localStorage.getItem("json_viewer_width") || "300px";
+function loadHistoryList() {
+    const list = document.getElementById('history-list');
+    list.replaceChildren();
+    let records = [];
+    try {
+        const saved = JSON.parse(localStorage.getItem('json_viewer_history') || '[]');
+        if (Array.isArray(saved)) records = saved;
+    } catch { /* History may be unavailable on this origin. */ }
+    document.getElementById('history-count').textContent = records.length;
+    document.getElementById('clear-history-btn').disabled = !records.length;
+    if (!records.length) {
+        list.innerHTML = '<p>No history for this site.</p>';
+        return;
+    }
+    records.forEach((item, index) => {
+        const entry = document.createElement('button');
+        entry.className = 'history-item';
+        entry.title = 'Compare with ' + item.url;
+        entry.innerHTML = '<span class="file-icon">' + uiIcon('file') + '</span>' +
+            '<span class="history-info"><span class="history-title"><b>' + htmlEncode(item.name) + '</b>' +
+            (index === 0 ? '<span class="current-badge">Current</span>' : '') + '</span>' +
+            '<span class="history-url">' + htmlEncode(item.url) + '</span>' +
+            '<time>' + formatTime(item.time) + '</time></span>' + uiIcon('right');
+        entry.onclick = () => showDiff(item, entry);
+        list.appendChild(entry);
+    });
 }
 
-function renderHistoryPanel() {
-    var panel = document.createElement("div");
-    panel.id = "right-panel";
-    
-    // Check stored collapse state
-    var isCollapsed = localStorage.getItem("json_viewer_right_panel_collapsed") === "true";
-    
-    var list = document.createElement("div");
-    list.id = "history-list";
-    
-    if (isCollapsed) {
-        panel.classList.add("collapsed");
-        // Apply inline styles to prevent FOUC before CSS loads
-        panel.style.width = "36px";
-        list.style.display = "none"; 
-    } else {
-        panel.style.width = getStoredWidth();
-    }
-    
-    var handle = document.createElement("div");
-    handle.id = "resize-handle";
-    panel.appendChild(handle);
-    
-    var titleBlock = document.createElement("div");
-    titleBlock.className = "history-title-block";
-    titleBlock.innerHTML = '<div class="history-title-group"><span class="history-toggle-icon">▼</span><span>History Records</span></div><a href="#" id="clear-history-btn">Clear All</a>';
-    panel.appendChild(titleBlock);
-    
-    var diffView = document.createElement("div");
-    diffView.id = "diff-view";
-
-    panel.appendChild(list);
-    panel.appendChild(diffView);
-    
-    // Toggle Logic
-    var titleGroup = titleBlock.querySelector(".history-title-group");
-    titleGroup.onclick = function() {
-        var isNowCollapsed = panel.classList.toggle("collapsed");
-        localStorage.setItem("json_viewer_right_panel_collapsed", isNowCollapsed);
-        
-        if (isNowCollapsed) {
-            // CSS !important handles the width, but we can set it for consistency or animation start points
-            // list.style.display is handled by CSS !important
-        } else {
-            // Expanding: Ensure inline overrides from initialization are cleared
-            if (panel.style.width === "36px") {
-                 panel.style.width = getStoredWidth();
-            }
-            if (list.style.display === "none") {
-                 list.style.display = "";
-            }
-        }
+function initHistory() {
+    const panel = document.getElementById('right-panel');
+    const toggle = document.getElementById('history-toggle');
+    const handle = document.getElementById('resize-handle');
+    const key = 'json_viewer_right_panel_collapsed';
+    const narrow = matchMedia('(max-width: 740px)');
+    const setCollapsed = collapsed => {
+        panel.classList.toggle('collapsed', collapsed);
+        toggle.setAttribute('aria-expanded', String(!collapsed));
+        toggle.title = collapsed ? 'Show history' : 'Hide history';
     };
-
-    titleBlock.querySelector("#clear-history-btn").onclick = function(e) {
-        e.preventDefault();
-        if(confirm("Clear all history?")) {
-            localStorage.removeItem("json_viewer_history");
+    panel.style.width = localStorage.getItem('json_viewer_width') || '324px';
+    setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
+    narrow.onchange = () => setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
+    toggle.onclick = () => {
+        setCollapsed(!panel.classList.contains('collapsed'));
+        if (!narrow.matches) localStorage.setItem(key, panel.classList.contains('collapsed'));
+    };
+    document.getElementById('close-history').onclick = () => {
+        toggle.click();
+        toggle.focus();
+    };
+    document.getElementById('clear-history-btn').onclick = () => {
+        if (confirm('Clear all history for this site?')) {
+            localStorage.removeItem('json_viewer_history');
             loadHistoryList();
         }
     };
 
-
-    var isResizing = false;
-    handle.onmousedown = function(e) { isResizing = true; document.body.style.cursor = "ew-resize"; e.preventDefault(); };
-    document.onmousemove = function(e) {
-        if (!isResizing) return;
-        var newWidth = document.body.clientWidth - e.clientX;
-        if (newWidth < 200) newWidth = 200;
-        panel.style.width = newWidth + "px";
-        panel.style.maxWidth = "none";
+    handle.onpointerdown = event => {
+        const start = event.clientX;
+        const width = panel.offsetWidth;
+        handle.setPointerCapture(event.pointerId);
+        handle.onpointermove = move => panel.style.width = Math.max(234, width + start - move.clientX) + 'px';
     };
-    document.onmouseup = function() { 
-        if (isResizing) { 
-            isResizing = false; 
-            document.body.style.cursor = "default"; 
-            localStorage.setItem("json_viewer_width", panel.style.width);
-        } 
+    handle.onlostpointercapture = () => {
+        handle.onpointermove = null;
+        panel.style.width = panel.offsetWidth + 'px';
+        localStorage.setItem('json_viewer_width', panel.style.width);
     };
-
-    return panel;
-}
-
-function loadHistoryList() {
-    var list = document.getElementById("history-list");
-    list.innerHTML = "";
-    try {
-        var history = JSON.parse(localStorage.getItem("json_viewer_history") || "[]");
-        history.forEach(function(item, index) {
-            var el = document.createElement("div");
-            el.className = "history-item";
-            var timeStr = formatTime(item.time);
-            var isCurrent = (index === 0);
-            var nameHtml = htmlEncode(item.name);
-            if (isCurrent) {
-                nameHtml += '<span class="current-badge">Current</span>';
-            }
-            
-            el.innerHTML = '<div class="history-index">' + (index + 1) + '</div>' +
-                           '<div class="history-info">' +
-                             '<div class="history-filename" title="' + htmlEncode(item.name) + '">' + nameHtml + '</div>' +
-                             '<div class="history-time">' + htmlEncode(timeStr) + '</div>' + 
-                             '<div class="history-url" title="' + htmlEncode(item.url) + '">' + htmlEncode(item.url) + '</div>' +
-                           '</div>';
-            el.onclick = function() { showDiff(item); };
-            list.appendChild(el);
-        });
-    } catch (e) { }
-}
-
-var currentJSON = null;
-var currentRawText = "";
-var currentViewMode = "parsed";
-var isAllCollapsed = false;
-
-function toggleAllNodes() {
-    var jsonContent = document.getElementById("json-content");
-    if (!jsonContent) return;
-    
-    var collapsers = jsonContent.querySelectorAll(".collapser");
-    if (collapsers.length === 0) return;
-
-    isAllCollapsed = !isAllCollapsed;
-    for (var i = 0; i < collapsers.length; i++) {
-        var parent = collapsers[i].parentElement;
-        if (isAllCollapsed) {
-            parent.classList.add("collapsed");
-        } else {
-            parent.classList.remove("collapsed");
-        }
-    }
-}
-
-function copyJSON() {
-    if (!currentJSON) return;
-    var textToCopy = (currentViewMode === "raw") ? currentRawText : JSON.stringify(currentJSON, null, 4);
-    
-    navigator.clipboard.writeText(textToCopy).then(function() {
-         var btn = document.querySelector(".btn-copy-action");
-         if(btn) {
-             var originalHTML = btn.innerHTML;
-             btn.innerHTML = "<span>✅</span>";
-             setTimeout(function() { btn.innerHTML = originalHTML; }, 1500);
-         }
-    });
-}
-
-function createToolbar() {
-    var toolbar = document.createElement("div");
-    toolbar.className = "json-toolbar";
-    toolbar.style.position = "absolute";
-    toolbar.style.top = "5px";
-    toolbar.style.right = "20px";
-    toolbar.style.zIndex = "10";
-    toolbar.style.display = "flex";
-    toolbar.style.gap = "8px";
-
-    var btnGroupView = document.createElement("div");
-    btnGroupView.className = "btn-group";
-
-    var btnParsed = document.createElement("button");
-    btnParsed.innerText = "Parsed";
-    btnParsed.className = "toolbar-btn" + (currentViewMode === "parsed" ? " active" : "");
-    btnParsed.onclick = function() { switchView("parsed"); };
-
-    var btnRaw = document.createElement("button");
-    btnRaw.innerText = "Raw";
-    btnRaw.className = "toolbar-btn" + (currentViewMode === "raw" ? " active" : "");
-    btnRaw.onclick = function() { switchView("raw"); };
-
-    btnGroupView.appendChild(btnParsed);
-    btnGroupView.appendChild(btnRaw);
-
-    var btnGroupAction = document.createElement("div");
-    btnGroupAction.className = "btn-group";
-
-    var btnToggle = document.createElement("button");
-    btnToggle.innerHTML = "<span>↕️</span>";
-    btnToggle.className = "toolbar-btn";
-    btnToggle.title = "Expand/Collapse All";
-    btnToggle.onclick = toggleAllNodes;
-
-    var btnCopy = document.createElement("button");
-    btnCopy.innerHTML = "<span>📋</span>";
-    btnCopy.className = "toolbar-btn btn-copy-action";
-    btnCopy.title = "Copy JSON";
-    btnCopy.onclick = copyJSON;
-
-    btnGroupAction.appendChild(btnToggle);
-    btnGroupAction.appendChild(btnCopy);
-
-    toolbar.appendChild(btnGroupView);
-    toolbar.appendChild(btnGroupAction);
-
-    return toolbar;
-}
-
-function switchView(mode) {
-    if (currentViewMode === mode) return;
-    currentViewMode = mode;
-    
-    var buttons = document.querySelectorAll(".toolbar-btn");
-    for(var i=0; i<buttons.length; i++) {
-        var btn = buttons[i];
-        // Only toggle active class for text buttons (Parsed/Raw), avoid messing with icon buttons
-        if (btn.innerText === "Parsed" || btn.innerText === "Raw") {
-            if (btn.innerText.toLowerCase() === mode) btn.classList.add("active");
-            else btn.classList.remove("active");
-        }
-    }
-
-    var jsonContent = document.getElementById("json-content");
-    if (!jsonContent) return;
-
-    if (mode === "parsed") {
-        jsonContent.innerHTML = jsonToHTML(currentJSON, "");
-        attachCollapsers(jsonContent);
-    } else {
-        jsonContent.innerHTML = '<pre id="raw-json">' + htmlEncode(currentRawText) + '</pre>';
-    }
-}
-
-function attachCollapsers(container) {
-    var collapsers = container.querySelectorAll(".collapser, .ellipsis");
-    for (var i = 0; i < collapsers.length; i++) {
-        collapsers[i].onclick = function (e) { e.stopPropagation(); this.parentElement.classList.toggle('collapsed'); };
-    }
-}
-
-function showDiff(historyItem) {
-    var diffView = document.getElementById("diff-view"), list = document.getElementById("history-list");
-    var titleBlock = document.querySelector(".history-title-block"), rightPanel = document.getElementById("right-panel");
-    var jsonContainer = document.getElementById("json-container");
-    
-    var diffRoot = buildDiffTree(currentJSON, historyItem.content, undefined);
-    
-    jsonContainer.innerHTML = '';
-    var leftHeader = document.createElement("div");
-    leftHeader.className = "diff-header";
-    leftHeader.innerHTML = '<span class="diff-header-title">Current</span><span class="diff-header-url" title="' + htmlEncode(window.location.href) + '">' + htmlEncode(window.location.href) + '</span>';
-    jsonContainer.appendChild(leftHeader);
-    var leftContent = document.createElement("div");
-    leftContent.id = "json-content";
-    leftContent.innerHTML = renderFullDiffView(diffRoot, 'left');
-    jsonContainer.appendChild(leftContent);
-    attachCollapsers(leftContent);
-    
-    diffView.innerHTML = '';
-    var rightHeader = document.createElement("div");
-    rightHeader.className = "diff-header";
-    rightHeader.innerHTML = '<span class="diff-header-title">History (' + htmlEncode(formatTime(historyItem.time)) + ')</span><span class="diff-header-url" title="' + htmlEncode(historyItem.url) + '">' + htmlEncode(historyItem.url) + '</span>';
-    var closeBtn = document.createElement("button");
-    closeBtn.innerText = "Close";
-    closeBtn.className = "diff-close-btn";
-    closeBtn.onclick = function() {
-        jsonContainer.innerHTML = '';
-        jsonContainer.appendChild(createToolbar());
-        var content = document.createElement("div");
-        content.id = "json-content";
-        if (currentViewMode === "parsed") {
-            content.innerHTML = jsonToHTML(currentJSON, "");
-            attachCollapsers(content);
-        } else {
-            content.innerHTML = '<pre id="raw-json">' + htmlEncode(currentRawText) + '</pre>';
-        }
-        jsonContainer.appendChild(content);
-        diffView.style.display = "none";
-        list.style.display = "block";
-        titleBlock.style.display = "flex";
-        rightPanel.style.width = getStoredWidth(); 
-    };
-    rightHeader.appendChild(closeBtn);
-    diffView.appendChild(rightHeader);
-
-    var histContainer = document.createElement("div");
-    histContainer.className = "diff-container";
-    histContainer.innerHTML = renderFullDiffView(diffRoot, 'right');
-    diffView.appendChild(histContainer);
-    attachCollapsers(histContainer);
-    
-    titleBlock.style.display = "none";
-    list.style.display = "none";
-    diffView.style.display = "block"; 
-    rightPanel.style.width = "50%"; 
-
-    // Sync Scroll
-    function syncScroll(e) {
-        var other = (e.target === leftContent) ? histContainer : leftContent;
-        // Check if other is currently being scrolled by user to avoid loop (simple lock)
-        if (other.isScrolling) return;
-        
-        e.target.isScrolling = true;
-        other.scrollTop = e.target.scrollTop;
-        other.scrollLeft = e.target.scrollLeft;
-        
-        // Reset lock after short delay
-        window.cancelAnimationFrame(e.target.scrollTimeout);
-        e.target.scrollTimeout = window.requestAnimationFrame(function() {
-            e.target.isScrolling = false;
-        });
-    }
-
-    leftContent.addEventListener('scroll', syncScroll);
-    histContainer.addEventListener('scroll', syncScroll);
-}
-
-function load(){
-    function test(text) {
-        if (!text) return false;
-        text = text.trim();
-        return ((text.charAt(0) == "[" && text.charAt(text.length - 1) == "]") || (text.charAt(0) == "{" && text.charAt(text.length - 1) == "}"));
-    }
-    var rawHtml = document.body.innerText; 
-    if(! test(rawHtml)) return false;
-    currentRawText = rawHtml;
-    try { currentJSON = JSON.parse(rawHtml); } catch (e) { return false; }
-
-    injectCustomCss("css/json.css");
-    injectCustomCss("css/json-core.css");
-    saveHistory(currentJSON);
-
-    var mainContainer = document.createElement("div");
-    mainContainer.id = "main-container";
-    var jsonContainer = document.createElement("div");
-    jsonContainer.id = "json-container";
-    jsonContainer.style.position = "relative";
-
-    jsonContainer.appendChild(createToolbar());
-
-    var jsonContent = document.createElement("div");
-    jsonContent.id = "json-content";
-    jsonContent.innerHTML = jsonToHTML(currentJSON, "");
-    jsonContainer.appendChild(jsonContent);
-    var rightPanel = renderHistoryPanel();
-    mainContainer.appendChild(jsonContainer);
-    mainContainer.appendChild(rightPanel);
-    document.body.innerHTML = "";
-    document.body.appendChild(mainContainer);
-    attachCollapsers(jsonContent);
     loadHistoryList();
 }
 
-function injectCustomCss(cssPath) {
-    var temp = document.createElement("link");
-    temp.setAttribute("rel", "stylesheet");
-    temp.setAttribute("type", "text/css"); 
-    temp.setAttribute("href", chrome.runtime.getURL(cssPath));
-    document.head.appendChild(temp);
-}
-
-function applyTheme() {
-    chrome.storage.local.get({ theme: 'light' }, function(items) {
-        if (items.theme === 'dark') {
-            document.body.classList.add('theme-dark');
-        } else {
-            document.body.classList.remove('theme-dark');
-        }
+function showDiff(item, trigger) {
+    const main = document.getElementById('main-container');
+    const comparison = document.createElement('div');
+    comparison.id = 'diff-view';
+    comparison.className = 'workspace';
+    const diff = buildDiffTree(currentJSON, item.content);
+    function column(side, title, url) {
+        const actions = side === 'left'
+            ? '<div class="legend"><span class="diff-added">+ Added</span><span class="diff-removed">− Removed</span><span class="diff-changed">~ Changed</span></div>'
+            : '<button class="diff-close-btn">' + uiIcon('close') + 'Close</button>';
+        return '<section class="panel"><div class="diff-header"><b title="' + htmlEncode(url) + '">' +
+            title + '</b>' + actions + '<span title="' + htmlEncode(url) + '">' + htmlEncode(url) + '</span></div>' +
+            '<div class="tree-pane diff-container"><div class="diff-tree">' +
+            renderSingleSideDiff(diff, side, true, true) + '</div></div></section>';
+    }
+    comparison.innerHTML = column('left', 'Current', location.href) +
+        column('right', 'History · ' + formatTime(item.time), item.url);
+    main.hidden = true;
+    document.body.appendChild(comparison);
+    const close = comparison.querySelector('.diff-close-btn');
+    close.focus();
+    const onEscape = event => { if (event.key === 'Escape') close.click(); };
+    document.addEventListener('keydown', onEscape);
+    close.onclick = () => {
+        document.removeEventListener('keydown', onEscape);
+        comparison.remove();
+        main.hidden = false;
+        trigger.focus({preventScroll: true});
+    };
+    const panes = comparison.querySelectorAll('.diff-container');
+    const buttons = Array.from(panes, pane => Array.from(pane.querySelectorAll('.collapser')));
+    let syncing;
+    panes.forEach((pane, i) => {
+        pane.onclick = event => {
+            const target = event.target.closest('.collapser, .ellipsis');
+            if (!target) return;
+            const node = target.parentElement;
+            const index = buttons[i].indexOf(node.querySelector(':scope > .collapser'));
+            const collapse = !node.classList.contains('collapsed');
+            for (const side of buttons) {
+                side[index].parentElement.classList.toggle('collapsed', collapse);
+                side[index].setAttribute('aria-expanded', String(!collapse));
+            }
+        };
+        pane.onscroll = () => {
+            if (pane === syncing) return;
+            const other = panes[1 - i];
+            syncing = other;
+            other.scrollTop = pane.scrollTop;
+            other.scrollLeft = pane.scrollLeft;
+            requestAnimationFrame(() => { syncing = null; });
+        };
     });
 }
 
-chrome.storage.onChanged.addListener(function(changes, namespace) {
-    if (changes.theme) {
-        if (changes.theme.newValue === 'dark') {
-            document.body.classList.add('theme-dark');
-        } else {
-            document.body.classList.remove('theme-dark');
-        }
+let currentJSON;
+function load() {
+    const raw = document.body.innerText;
+    if (!/^\s*[\[{]/.test(raw)) return;
+    try { currentJSON = JSON.parse(raw); } catch { return; }
+
+    injectCustomCss('css/json-core.css');
+    injectCustomCss('css/json.css');
+    saveHistory(currentJSON);
+    document.body.innerHTML =
+        '<main class="workspace" id="main-container">' +
+        '<section class="panel" id="json-container"><div class="toolbar" id="editor-toolbar">' +
+        '<div class="view-modes"><button id="parsed" aria-pressed="true">' + uiIcon('tree') + 'Parsed</button>' +
+        '<button id="raw" aria-pressed="false">' + uiIcon('code') + 'Raw</button></div>' +
+        '<button id="history-toggle" aria-label="History" aria-controls="right-panel">' +
+        uiIcon('history') + '<span>History</span></button><button id="btn-theme"></button></div>' +
+        '<div class="tree-pane" id="json-content"></div><pre id="raw-json" hidden></pre></section>' +
+        '<aside id="right-panel"><div id="resize-handle"></div><div class="panel">' +
+        '<div class="toolbar"><h2>' + uiIcon('history') + 'History <span id="history-count"></span></h2>' +
+        '<button id="clear-history-btn">Clear all</button>' +
+        '<button id="close-history" aria-label="Hide history" title="Hide history">' + uiIcon('close') +
+        '</button></div><div id="history-list"></div></div></aside></main>';
+
+    const tree = document.getElementById('json-content');
+    const source = document.getElementById('raw-json');
+    initTree(tree)(currentJSON);
+    initCopy(() => tree.hidden ? raw : JSON.stringify(currentJSON, null, 4));
+    initTheme();
+    const parsedBtn = document.getElementById('parsed');
+    const rawBtn = document.getElementById('raw');
+    function switchView(isRaw) {
+        if (isRaw && !source.textContent) source.textContent = raw;
+        source.hidden = !isRaw;
+        tree.hidden = isRaw;
+        parsedBtn.setAttribute('aria-pressed', String(!isRaw));
+        rawBtn.setAttribute('aria-pressed', String(isRaw));
+        document.getElementById('editor-toolbar').classList.toggle('raw-mode', isRaw);
     }
-});
+    parsedBtn.onclick = () => switchView(false);
+    rawBtn.onclick = () => switchView(true);
+    initHistory();
+}
+
+function injectCustomCss(cssPath) {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = chrome.runtime.getURL(cssPath);
+    document.head.appendChild(link);
+}
 
 load();
-applyTheme();

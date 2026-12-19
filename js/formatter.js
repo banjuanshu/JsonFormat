@@ -15,9 +15,9 @@ function valueToHTML(value) {
         output += decorateWithSpan(value, "type-number");
     else if (valueType == "string")
         if (/^(http|https):\/\/[^\s]+$/.test(value))
-            output += decorateWithSpan('"', "type-string") + '<a href="' + value + '" target="_blank" rel="noopener noreferrer">' + htmlEncode(value) + '</a>' + decorateWithSpan('"', "type-string");
+            output += decorateWithSpan('"', "type-string") + '<a href="' + htmlEncode(value) + '" target="_blank" rel="noopener noreferrer">' + htmlEncode(value) + '</a>' + decorateWithSpan('"', "type-string");
         else
-            output += decorateWithSpan('"' + value + '"', "type-string");
+            output += decorateWithSpan(JSON.stringify(value), "type-string");
     else if (valueType == "boolean")
         output += decorateWithSpan(value, "type-boolean");
     else if (typeof value === 'object') {
@@ -45,7 +45,7 @@ function standardObjectToHTML(json) {
     for (i = 0, length = keys.length; i < length; i++) {
         key = keys[i];
         hasContents = true;
-        output += '<li><div class="hoverable"><span class="property">' + htmlEncode(key) + '</span>: ' + standardValueToHTML(json[key]) + (i < length - 1 ? ',' : '') + '</div></li>';
+        output += '<li><div class="hoverable">' + decorateWithSpan(JSON.stringify(key), "property") + ': ' + standardValueToHTML(json[key]) + (i < length - 1 ? ',' : '') + '</div></li>';
     }
     output += '</ul>}';
     if (!hasContents) output = "{ }";
