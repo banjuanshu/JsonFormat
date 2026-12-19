@@ -206,16 +206,14 @@ function showDiff(item, trigger) {
     const buttons = Array.from(panes, pane => Array.from(pane.querySelectorAll('.collapser')));
     let syncing;
     panes.forEach((pane, i) => {
-        pane.onclick = event => {
-            const button = foldButtonForClick(event);
-            if (!button) return;
+        bindFoldClicks(pane, button => {
             const index = buttons[i].indexOf(button);
             const collapse = !button.parentElement.classList.contains('collapsed');
             for (const side of buttons) {
                 side[index].parentElement.classList.toggle('collapsed', collapse);
                 side[index].setAttribute('aria-expanded', String(!collapse));
             }
-        };
+        });
         pane.onscroll = () => {
             if (pane === syncing) return;
             const other = panes[1 - i];

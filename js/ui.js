@@ -98,6 +98,19 @@ function foldButtonForClick(event) {
     if (event.clientY >= top && event.clientY < bottom) return button;
 }
 
+function bindFoldClicks(pane, toggle) {
+    pane.addEventListener("mousedown", event => {
+        // A double click on blank space can select the newline before the next click.
+        if (event.button === 0 && event.detail > 1 && foldButtonForClick(event)) {
+            event.preventDefault();
+        }
+    });
+    pane.addEventListener("click", event => {
+        const button = foldButtonForClick(event);
+        if (button) toggle(button);
+    });
+}
+
 function initTree(output) {
     const toolbar = document.getElementById('editor-toolbar');
     const tools = document.createElement('div');
@@ -135,9 +148,7 @@ function initTree(output) {
         applyFolds();
     }
 
-    output.addEventListener("click", event => {
-        const button = foldButtonForClick(event);
-        if (!button) return;
+    bindFoldClicks(output, button => {
         const collapsed = !button.parentElement.classList.contains("collapsed");
         manualFolds.set(button.dataset.path, collapsed);
         setCollapsed(button, collapsed);
