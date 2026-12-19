@@ -9,9 +9,28 @@ const format = document.getElementById("btn-format");
 const clear = document.getElementById("btn-clear");
 
 let currentJson;
+let formatting = false;
 const renderTree = initTree(output);
-const copy = initCopy(() => JSON.stringify(currentJson, null, 4));
+const copy = initCopy(() => prettyJson(input.value).text);
 initTheme();
+
+// Re-space validated tokens so large integers, escapes and key order stay intact.
+function prettyJson(raw, caret = 0) {
+    let text = "", previous = "", depth = 0, position = 0;
+    for (const match of raw.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g)) {
+        const token = match[0];
+        const opened = previous === "{" || previous === "[";
+        const closing = token === "}" || token === "]";
+        if (closing) depth--;
+        if (previous === ":") text += " ";
+        if (previous === "," || opened !== closing) text += "\n" + "    ".repeat(depth);
+        if (match.index < caret) position = text.length + Math.min(caret - match.index, token.length);
+        text += token;
+        if (token === "{" || token === "[") depth++;
+        previous = token;
+    }
+    return { text, position };
+}
 
 function syncLines() {
     lines.scrollTop = input.scrollTop;
@@ -26,9 +45,36 @@ function updateLines() {
     syncLines();
 }
 
-function update() {
+function autoFormat(raw, event, wasValid) {
+    if (event.isComposing || event.inputType?.startsWith("history")) return;
+    // Allow editing whitespace without immediately restoring the indentation.
+    if (wasValid && (event.inputType?.startsWith("delete") || /^\s+$/.test(event.data))) return;
+
+    const { text, position } = prettyJson(raw, input.selectionStart);
+    if (text !== raw) {
+        // Insert escaped text as one undoable edit. Chrome splits insertText per line.
+        formatting = true;
+        try {
+            if (document.activeElement === input && document.execCommand) {
+                input.select();
+                document.execCommand("insertHTML", false, htmlEncode(text).replace(/\n/g, "<br>"));
+            }
+            if (input.value !== text) input.value = text;
+        } finally {
+            formatting = false;
+        }
+        input.setSelectionRange(position, position);
+    }
+    if (event.inputType === "insertFromPaste" && event.data === raw) {
+        input.setSelectionRange(0, 0);
+        input.scrollTo(0, 0);
+    }
+}
+
+function update(event) {
+    if (formatting) return;
     const raw = input.value;
-    updateLines();
+    const wasValid = currentJson !== undefined;
     currentJson = undefined;
     errorMsg.textContent = "";
     const blank = !raw.trim();
@@ -43,10 +89,12 @@ function update() {
     const valid = currentJson !== undefined;
     try {
         renderTree(currentJson, blank);
+        if (valid && event) autoFormat(raw, event, wasValid);
     } catch (error) {
         if (!(error instanceof RangeError)) throw error;
         output.textContent = "This JSON is too deeply nested to preview.";
     }
+    updateLines();
     empty.hidden = valid;
     sample.hidden = !blank;
     empty.querySelector("strong").textContent = blank ? "Your tree will appear here" : "Invalid JSON";
@@ -74,7 +122,7 @@ clear.onclick = () => {
     update();
 };
 format.onclick = () => {
-    setInput(JSON.stringify(currentJson, null, 4));
+    setInput(prettyJson(input.value).text);
     updateLines();
 };
 sample.onclick = () => {
@@ -93,6 +141,7 @@ sample.onclick = () => {
 };
 
 input.addEventListener("input", update);
+input.addEventListener("compositionend", update);
 input.addEventListener("scroll", syncLines);
 
 document.addEventListener("keydown", event => {
