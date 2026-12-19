@@ -141,8 +141,9 @@ function initHistory() {
         toggle.title = collapsed ? 'Show history' : 'Hide history';
     };
     panel.style.width = localStorage.getItem('json_viewer_width') || '324px';
-    setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
-    narrow.onchange = () => setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
+    const restorePanel = () => setCollapsed(narrow.matches || localStorage.getItem(key) !== 'false');
+    restorePanel();
+    narrow.onchange = restorePanel;
     toggle.onclick = () => {
         setCollapsed(!panel.classList.contains('collapsed'));
         if (!narrow.matches) localStorage.setItem(key, panel.classList.contains('collapsed'));
@@ -239,8 +240,8 @@ function load() {
     document.body.innerHTML =
         '<main class="workspace" id="main-container">' +
         '<section class="panel" id="json-container"><div class="toolbar" id="editor-toolbar">' +
-        '<div class="view-modes"><button id="parsed" aria-pressed="true">' + uiIcon('tree') + 'Parsed</button>' +
-        '<button id="raw" aria-pressed="false">' + uiIcon('code') + 'Raw</button></div>' +
+        '<div class="view-modes"><button id="parsed" aria-pressed="true">Formatted</button>' +
+        '<button id="raw" aria-pressed="false">Raw</button></div>' +
         '<button id="history-toggle" aria-label="History" aria-controls="right-panel">' +
         uiIcon('history') + '<span>History</span></button><button id="btn-theme"></button></div>' +
         '<div class="tree-pane" id="json-content"></div><pre id="raw-json" hidden></pre></section>' +
