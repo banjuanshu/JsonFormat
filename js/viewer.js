@@ -150,7 +150,7 @@ function initHistory() {
     };
     document.getElementById('close-history').onclick = () => {
         toggle.click();
-        document.getElementById('viewer-actions').focus();
+        toggle.focus();
     };
     document.getElementById('clear-history-btn').onclick = () => {
         if (confirm('Clear all history for this site?')) {
@@ -240,9 +240,7 @@ function load() {
     document.body.innerHTML =
         '<main class="workspace" id="main-container">' +
         '<section class="panel" id="json-container">' +
-        '<button id="viewer-actions" popovertarget="editor-toolbar" aria-label="JSON tools" title="JSON tools">' +
-        '<svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="3.5" d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>' +
-        '<div popover id="editor-toolbar">' +
+        '<div id="editor-toolbar" role="group" aria-label="JSON tools">' +
         '<div class="view-modes"><button id="parsed" aria-pressed="true">Formatted</button>' +
         '<button id="raw" aria-pressed="false">Raw</button></div>' +
         '<button id="history-toggle" aria-label="History" aria-controls="right-panel">' +
@@ -261,18 +259,14 @@ function load() {
     initTheme();
     const parsedBtn = document.getElementById('parsed');
     const rawBtn = document.getElementById('raw');
-    const tools = document.getElementById('editor-toolbar');
-    tools.addEventListener('click', event => {
-        if (event.target.closest('.view-modes button, .fold-tools button, #history-toggle')) tools.hidePopover();
-    });
-    tools.addEventListener('change', () => tools.hidePopover());
+    const foldTools = document.querySelector('#editor-toolbar .fold-tools');
     function switchView(isRaw) {
         if (isRaw && !source.textContent) source.textContent = raw;
         source.hidden = !isRaw;
         tree.hidden = isRaw;
         parsedBtn.setAttribute('aria-pressed', String(!isRaw));
         rawBtn.setAttribute('aria-pressed', String(isRaw));
-        tools.classList.toggle('raw-mode', isRaw);
+        foldTools.inert = isRaw;
     }
     parsedBtn.onclick = () => switchView(false);
     rawBtn.onclick = () => switchView(true);
