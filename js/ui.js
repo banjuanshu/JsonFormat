@@ -85,6 +85,19 @@ async function saveTheme(theme) {
     applyTheme(theme);
 }
 
+function foldButtonForClick(event) {
+    const control = event.target.closest(".collapser, .ellipsis");
+    if (control) return control.parentElement.querySelector(":scope > .collapser");
+
+    // The node spans its entire subtree. Only its opening line should toggle it.
+    const row = event.target;
+    if (!row.matches("#json, .hoverable") || !window.getSelection().isCollapsed) return;
+    const button = row.querySelector(":scope > .collapser");
+    if (!button) return;
+    const { top, bottom } = button.getBoundingClientRect();
+    if (event.clientY >= top && event.clientY < bottom) return button;
+}
+
 function initTree(output) {
     const toolbar = document.getElementById('editor-toolbar');
     const tools = document.createElement('div');
@@ -123,11 +136,9 @@ function initTree(output) {
     }
 
     output.addEventListener("click", event => {
-        const target = event.target.closest(".collapser, .ellipsis");
-        if (!target) return;
-        const node = target.parentElement;
-        const button = node.querySelector(":scope > .collapser");
-        const collapsed = !node.classList.contains("collapsed");
+        const button = foldButtonForClick(event);
+        if (!button) return;
+        const collapsed = !button.parentElement.classList.contains("collapsed");
         manualFolds.set(button.dataset.path, collapsed);
         setCollapsed(button, collapsed);
         level.value = "";

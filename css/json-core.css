@@ -147,6 +147,8 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
 .tree-pane ul { list-style: none; margin: 0 0 0 4px; padding: 0 0 0 27px; border-left: 1px solid var(--border-color); }
 .tree-pane li { position: relative; }
 .tree-pane .hoverable { border-radius: 4px; }
+.tree-pane :is(#json, .hoverable):has(> .collapser) { cursor: pointer; }
+.tree-pane :is(ul, .property) { cursor: auto; }
 .tree-pane .hoverable:hover:not(:has(.hoverable:hover), .diff-added, .diff-removed, .diff-changed, .diff-gap) {
     background: linear-gradient(var(--tint) 24px, transparent 24px);
 }

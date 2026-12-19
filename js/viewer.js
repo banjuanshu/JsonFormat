@@ -207,11 +207,10 @@ function showDiff(item, trigger) {
     let syncing;
     panes.forEach((pane, i) => {
         pane.onclick = event => {
-            const target = event.target.closest('.collapser, .ellipsis');
-            if (!target) return;
-            const node = target.parentElement;
-            const index = buttons[i].indexOf(node.querySelector(':scope > .collapser'));
-            const collapse = !node.classList.contains('collapsed');
+            const button = foldButtonForClick(event);
+            if (!button) return;
+            const index = buttons[i].indexOf(button);
+            const collapse = !button.parentElement.classList.contains('collapsed');
             for (const side of buttons) {
                 side[index].parentElement.classList.toggle('collapsed', collapse);
                 side[index].setAttribute('aria-expanded', String(!collapse));
