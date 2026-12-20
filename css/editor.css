@@ -4,6 +4,34 @@ main {
     grid-template-rows: minmax(0, 1fr);
 }
 #btn-clear:enabled:hover { color: var(--danger); background: var(--diff-removed); }
+#open-filter { color: var(--accent); }
+#filter-toolbar { position: relative; z-index: 2; }
+#filter-toolbar .field-filter {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+#filter-toolbar label { position: absolute; clip-path: inset(50%); }
+#field-path { flex: 1; min-width: 0; height: 33px; }
+#field-options { top: 100%; left: 0; }
+#field-downloads { margin: 0; }
+#field-downloads button { padding-inline: 8px; }
+#filter-count:empty { display: none; }
+@container (max-width: 510px) {
+    #field-downloads span { display: none; }
+    #download-comma::after { content: "a,b"; }
+    #download-lines::after { content: "a↵"; }
+    #field-downloads button { padding-inline: 5px; }
+    #input-toolbar button span { display: none; }
+}
+@container (max-width: 365px) {
+    #input-toolbar button { width: 29px; padding: 0; }
+    #filter-toolbar { padding-inline: 7px; }
+    #field-downloads button { gap: 2px; }
+    #input-pane footer { gap: 6px; font-size: 11px; padding-inline: 6px; }
+}
 #validation {
     padding: 1px 8px;
     font-size: 12px;
@@ -52,6 +80,15 @@ textarea {
 }
 
 textarea:focus-visible { outline: none; }
+textarea:read-only { caret-color: transparent; }
+#lines, textarea, #output-pane, #output-pane .line-numbers {
+    background-image: linear-gradient(var(--tint), var(--tint));
+    background-repeat: no-repeat;
+    background-size: 100% 24px;
+    background-attachment: local;
+    background-position: 0 -24px;
+}
+#output-pane .hoverable:hover { background: none; }
 #input-pane:has(textarea:focus-visible) { border-color: var(--guide); box-shadow: 0 0 0 3px var(--tint); }
 textarea::placeholder { color: var(--muted); }
 #error-msg {
@@ -92,6 +129,7 @@ footer span:last-child { margin-left: auto; }
     main { grid-template-columns: 1fr; grid-template-rows: 2fr 3fr; }
     #lines { min-width: 34px; padding-inline: 8px; }
     textarea { padding-inline: 10px; }
+    #lines, textarea { padding-block: 12px; }
     #empty { padding: 10px; }
     #empty strong { font-size: 17px; }
     .illustration { width: 132px; height: 80px; }

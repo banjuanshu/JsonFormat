@@ -15,6 +15,7 @@
             "js/formatter.js",
             "js/convert.js",
             "js/ui.js",
+            "js/filter.js",
             "js/viewer.js"
          ],
          "run_at": "document_idle"

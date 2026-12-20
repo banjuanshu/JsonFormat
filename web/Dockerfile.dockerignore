@@ -5,6 +5,7 @@
 !js/formatter.js
 !js/convert.js
 !js/ui.js
+!js/filter.js
 !js/editor.js
 !img/json48.png
 !web/nginx.conf

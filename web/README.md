@@ -4,6 +4,10 @@
 
 ## 输出与预览
 
+在左侧工具栏点击 **Filter**，输入字段路径。空框按 Tab 可采用当前 JSON 的示例路径，输入时可用方向键和 Tab 选择提示。筛选保留匹配字段的层级，两栏都显示结果，左侧只读。可按逗号或换行下载匹配值。清空路径或关闭筛选即可恢复原文。
+
+在 JSON 视图中，鼠标移到任一栏时，两栏同时高亮对应行。左侧行在折叠分支内时，右侧高亮该分支的起始行。
+
 左右两栏上下滚动时按展开后的 JSON 行号双向联动。左侧滚到折叠内容时，右侧停在对应节点。转换为 XML、YAML、TOML 或输入行数与格式化结果不一致时，按滚动比例联动。横向滚动相互独立。
 
 右侧可切换 JSON、XML、YAML 和 TOML，复制按钮会复制当前输出。JSON 默认解码转义，勾选 **Keep escapes** 后保留原始写法。XML 使用 `root` 根元素和 `item` 数组元素。TOML 用 `root` 包装顶层数组或标量，遇到 `null` 会转为字符串并提示。
@@ -58,7 +62,7 @@ curl -fsS http://127.0.0.1:8091/health >/dev/null
 ```bash
 set -o pipefail
 COPYFILE_DISABLE=1 tar -cf - editor.html css/editor.css css/json-core.css \
-    js/editor.js js/ui.js js/formatter.js js/convert.js img/json48.png \
+    js/editor.js js/filter.js js/ui.js js/formatter.js js/convert.js img/json48.png \
     web/Dockerfile web/Dockerfile.dockerignore web/deploy.sh web/nginx.conf |
   ssh "$JSON_HOST" 'cd /opt/json-editor && tar -xf - && bash web/deploy.sh'
 ```

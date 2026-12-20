@@ -1,4 +1,6 @@
-const input = document.getElementById("json-input");
+const original = document.getElementById("json-input");
+const preview = document.getElementById("filtered-input");
+let input = original;
 const lines = document.getElementById("lines");
 const output = document.getElementById("output-pane");
 const errorMsg = document.getElementById("error-msg");
@@ -7,6 +9,9 @@ const empty = document.getElementById("empty");
 const sample = document.getElementById("btn-sample");
 const format = document.getElementById("btn-format");
 const clear = document.getElementById("btn-clear");
+const openFilter = document.getElementById("open-filter");
+const filterToolbar = document.getElementById("filter-toolbar");
+const inputToolbar = document.getElementById("input-toolbar");
 
 let currentJson;
 let formatting = false;
@@ -17,9 +22,46 @@ const renderOutput = initOutput(output, () => input.value, (rows, total) => {
     visibleRows = rows;
     totalRows = total;
     // Wait until auto-formatting has updated the input and its line count.
-    queueMicrotask(() => syncScroll(input));
+    queueMicrotask(() => {
+        syncScroll(input);
+        highlightRow();
+    });
 });
 initTheme();
+
+// Switch textareas so filtering preserves the original selection and undo history.
+function showFiltered(result) {
+    input = result ? preview : original;
+    original.hidden = !!result;
+    preview.hidden = !result;
+    preview.value = result ? prettyJson(result.source).text : "";
+    preview.scrollTo(0, 0);
+    validation.textContent = result ? "Read-only" : "Valid JSON";
+    updateLines();
+    renderOutput(result?.value ?? currentJson, true);
+    output.scrollTo(0, 0);
+}
+const setFilterRoot = initFieldFilter(() => original.value, showFiltered);
+validation.before(document.getElementById("filter-count"));
+openFilter.onclick = () => {
+    setFilterRoot(currentJson);
+    inputToolbar.hidden = true;
+    filterToolbar.hidden = false;
+    document.getElementById("field-path").focus();
+};
+function closeFilter() {
+    filterToolbar.hidden = true;
+    inputToolbar.hidden = false;
+    setFilterRoot(undefined);
+    if (input === preview) showFiltered();
+}
+document.getElementById("close-filter").onclick = () => {
+    closeFilter();
+    original.focus({ preventScroll: true });
+};
+filterToolbar.onkeydown = event => {
+    if (event.key === "Escape") document.getElementById("close-filter").click();
+};
 
 function syncLines() {
     lines.scrollTop = input.scrollTop;
@@ -37,6 +79,39 @@ function mappedTop(source, top) {
         else high = mid;
     }
     return low * lineHeight + (visibleRows[low + 1] === line + 1 ? offset : 0);
+}
+
+// Use the same expanded line numbers as scrolling, including virtual and folded rows.
+let hoveredPane, pointerY;
+function highlightRow() {
+    let left = -1, right = -1;
+    const inset = hoveredPane ? parseFloat(getComputedStyle(input).paddingTop) : 0;
+    if (hoveredPane && visibleRows && totalRows === lineCount) {
+        const fromLeft = hoveredPane !== output;
+        const pane = fromLeft ? input : output;
+        const top = pointerY - pane.getBoundingClientRect().top + pane.scrollTop;
+        const row = Math.floor((top - inset) / lineHeight);
+        if (row >= 0 && row < (fromLeft ? lineCount : visibleRows.length)) {
+            left = fromLeft ? row : visibleRows[row];
+            right = fromLeft ? mappedTop(input, row * lineHeight) / lineHeight : row;
+        }
+    }
+    for (const element of [input, lines, output, output.lastElementChild]) {
+        if (!element) continue;
+        const row = element === input || element === lines ? left : right;
+        element.style.backgroundPositionY = (row < 0 ? -lineHeight : inset + row * lineHeight) + "px";
+    }
+}
+for (const pane of [document.querySelector(".source"), output]) {
+    pane.onmousemove = event => {
+        hoveredPane = pane;
+        pointerY = event.clientY;
+        highlightRow();
+    };
+    pane.onmouseleave = () => {
+        hoveredPane = null;
+        highlightRow();
+    };
 }
 
 function syncScroll(source) {
@@ -93,6 +168,7 @@ function autoFormat(raw, event, wasValid) {
 
 function update(event, fromLink = false) {
     if (formatting) return;
+    if (!filterToolbar.hidden) closeFilter();
     const raw = input.value;
     const wasValid = currentJson !== undefined;
     currentJson = undefined;
@@ -127,6 +203,7 @@ function update(event, fromLink = false) {
     input.setAttribute("aria-invalid", String(!blank && !valid));
     clear.disabled = !raw;
     format.disabled = !valid;
+    openFilter.disabled = !valid;
 }
 
 function setInput(value) {
@@ -161,8 +238,10 @@ sample.onclick = () => {
 
 input.addEventListener("input", update);
 input.addEventListener("compositionend", update);
-for (const pane of [input, output]) {
+for (const pane of [original, preview, output]) {
     pane.addEventListener("scroll", () => {
+        if (pane.hidden) return;
+        highlightRow();
         if (lastTop.get(pane) === pane.scrollTop) return;
         if (pane === input) syncLines();
         syncScroll(pane);
@@ -178,6 +257,7 @@ document.addEventListener("keydown", event => {
 });
 
 function loadFromHash() {
+    if (!filterToolbar.hidden) closeFilter();
     const json = new URLSearchParams(location.hash.slice(1)).get("json");
     if (json === null) return update();
     input.value = json;
