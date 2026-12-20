@@ -14,6 +14,8 @@
 
 点击编辑器右上角的 **JSON details** 信息按钮，查看 JSON 完整展开的行数和原始输入的 UTF-8 大小，折叠节点后还会显示可见行数。切换输出格式后仍按 JSON 统计。展开后达到 10,000 行时，树形视图只绘制屏幕内和附近的行，浏览器自带查找仅覆盖这些行。需要全文查找时可使用左侧输入框或插件的原文视图。
 
+在格式化 JSON 中悬停 IP 地址 250 毫秒后，浮窗显示版本和地址类型。内网及特殊用途地址只在本地识别。公网地址通过 `https://json.001024.com/ipquery?ip=…` 查询归属地、运营商和参考坐标，查询不携带其他 JSON 字段、Cookie 或来源页地址。IP 可能出现在服务访问日志里。查询失败时仍显示本地信息。站点容器通过 Docker 宿主机端口 `10180` 访问已有的 ip-query 服务。
+
 在格式化 JSON 中悬停图片链接 250 毫秒后，浏览器向图片地址发起请求，不发送来源页地址。支持 URL 路径以 `.avif`、`.bmp`、`.gif`、`.ico`、`.jpg`、`.jpeg`、`.png`、`.svg` 或 `.webp` 结尾的 HTTP(S) 链接，也支持图片名后带 `/p1032_l5` 这类规格路径的链接。预览和下载请求会保留完整路径，文件名取自规格路径之前的图片名。
 
 浮窗显示文件名、原始宽高、文件大小、MIME 类型、宽高比、总像素和来源域名。若预览请求未提供大小或类型，浏览器只向图片原地址补发一次 `HEAD` 请求，不带凭据、不跟随重定向。能读到最后修改时间时也会显示。跨域限制或服务器不支持时，缺失的大小和类型显示为 `Unknown`。
@@ -62,7 +64,7 @@ curl -fsS http://127.0.0.1:8091/health >/dev/null
 ```bash
 set -o pipefail
 COPYFILE_DISABLE=1 tar -cf - editor.html css/editor.css css/json-core.css \
-    js/editor.js js/filter.js js/ui.js js/formatter.js js/convert.js img/json48.png \
+    js/editor.js js/filter.js js/ip.js js/ui.js js/formatter.js js/convert.js img/json48.png \
     web/Dockerfile web/Dockerfile.dockerignore web/deploy.sh web/nginx.conf |
   ssh "$JSON_HOST" 'cd /opt/json-editor && tar -xf - && bash web/deploy.sh'
 ```

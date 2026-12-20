@@ -14,6 +14,7 @@
          "js": [
             "js/formatter.js",
             "js/convert.js",
+            "js/ip.js",
             "js/ui.js",
             "js/filter.js",
             "js/viewer.js"

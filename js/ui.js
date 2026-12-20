@@ -704,6 +704,17 @@ function videoDuration(duration) {
     return parts.map(part => String(part).padStart(2, "0")).join(":");
 }
 
+function detailFields(details) {
+    return function field(label, value) {
+        const key = document.createElement("dt");
+        const data = document.createElement("dd");
+        key.textContent = label;
+        data.textContent = value;
+        details.append(key, data);
+        return data;
+    };
+}
+
 async function showMediaDetails(preview, media, link, filename, signal, position) {
     const video = media instanceof HTMLVideoElement;
     const width = video ? media.videoWidth : media.naturalWidth;
@@ -713,14 +724,7 @@ async function showMediaDetails(preview, media, link, filename, signal, position
     const title = document.createElement("strong");
     title.textContent = filename;
     const details = document.createElement("dl");
-    function field(label, value) {
-        const key = document.createElement("dt");
-        const data = document.createElement("dd");
-        key.textContent = label;
-        data.textContent = value;
-        details.append(key, data);
-        return data;
-    }
+    const field = detailFields(details);
     // A video range request only reports the size of the downloaded segment.
     const resource = performance.getEntriesByName(media.src, "resource")
         .findLast(entry => entry.initiatorType === (video ? "video" : "img"));
@@ -773,17 +777,60 @@ async function showMediaDetails(preview, media, link, filename, signal, position
     } catch { /* A blocked or unsupported HEAD request must not interrupt the preview. */ }
 }
 
+async function showIpDetails(preview, address, signal, position) {
+    const { ip, type, version } = address;
+    preview.classList.add("ip-preview");
+    const title = document.createElement("strong");
+    title.textContent = ip;
+    const details = document.createElement("dl");
+    const field = detailFields(details);
+    field("Address", version + " · " + type);
+    if (address.expanded && address.expanded !== ip) field("Expanded", address.expanded);
+    preview.append(title, details);
+    const status = document.createElement("div");
+    status.textContent = type === "Public" ? "Looking up location…" : "Local classification · No lookup sent";
+    preview.append(status);
+    position();
+    if (type !== "Public") return;
+    let data;
+    try {
+        data = window.chrome?.runtime?.id
+            ? await chrome.runtime.sendMessage({ type: "ip-details", ip })
+            : await lookupIp(ip);
+    } catch { /* Keep the local details if the lookup is unavailable. */ }
+    if (signal.aborted) return;
+    if (data) {
+        status.remove();
+        const location = [...new Set([data.country, data.region, data.city].filter(Boolean))];
+        field("Location", location.join(" · ") || "Unknown");
+        field("ISP", data.isp || "Unknown");
+        if (data.latitude && data.longitude) field("Approx. lat/lon", data.latitude + ", " + data.longitude);
+    } else {
+        status.textContent = "Location unavailable";
+    }
+    position();
+}
+
 let hideMediaPreview = () => {};
 let previewLink;
 function bindMediaPreview(pane) {
     pane.addEventListener("mouseover", event => {
-        const link = event.target.closest("a");
+        const link = event.target.closest("a, .type-string");
         if (!link || link === previewLink) return;
-        const video = /\.mp4$/i.test(link.pathname);
-        // Match CDN variants such as photo.jpg/p1032_l5 without altering the request URL.
-        const filename = video ? link.pathname.split("/").pop()
-            : link.pathname.match(/\/([^/]*\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp))(?:\/p\d+_[a-z]\d+)?$/i)?.[1];
-        if (!filename) return;
+        let address, filename, video;
+        if (link.matches(".type-string")) {
+            // Only inspect the hovered value, including its original JSON escapes.
+            const text = link.textContent;
+            if (text.length < 4 || text.length > 272) return;
+            try { address = describeIp(JSON.parse(text)); } catch { return; }
+            if (!address) return;
+        } else {
+            video = /\.mp4$/i.test(link.pathname);
+            // Match CDN variants such as photo.jpg/p1032_l5 without altering the request URL.
+            filename = video ? link.pathname.split("/").pop()
+                : link.pathname.match(/\/([^/]*\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp))(?:\/p\d+_[a-z]\d+)?$/i)?.[1];
+            if (!filename) return;
+        }
         hideMediaPreview();
         previewLink = link;
         hideMediaPreview = close;
@@ -791,7 +838,7 @@ function bindMediaPreview(pane) {
         preview.className = "image-preview";
         const request = new AbortController();
         const { signal } = request;
-        const media = video ? document.createElement("video") : new Image();
+        const media = address ? null : video ? document.createElement("video") : new Image();
         let leaveTimer;
         function position() {
             const rect = link.getBoundingClientRect();
@@ -803,6 +850,7 @@ function bindMediaPreview(pane) {
         const timer = setTimeout(() => {
             if (!link.isConnected || !link.matches(":hover")) return close();
             document.body.append(preview);
+            if (address) return showIpDetails(preview, address, signal, position);
             const showDetails = () => showMediaDetails(preview, media, link, filename, signal, position);
             if (video) {
                 media.controls = true;
@@ -828,7 +876,7 @@ function bindMediaPreview(pane) {
             clearTimeout(timer);
             clearTimeout(leaveTimer);
             request.abort();
-            media.onload = media.onloadedmetadata = media.onerror = null;
+            if (media) media.onload = media.onloadedmetadata = media.onerror = null;
             if (video && media.hasAttribute("src")) {
                 media.pause();
                 media.removeAttribute("src");

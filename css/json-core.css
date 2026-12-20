@@ -146,6 +146,11 @@ body:has(> .workspace) { display: flex; flex-direction: column; height: 100dvh; 
 }
 .image-preview dd { margin: 0; text-align: right; }
 .image-preview dd:first-of-type { font-weight: 600; color: var(--accent); }
+.ip-preview { width: min(308px, 100vw - 16px); padding: 12px; }
+.ip-preview strong, .ip-preview dd { white-space: normal; overflow-wrap: anywhere; }
+.ip-preview strong { margin: 0 4px 9px; padding: 0 0 9px; border: 0; border-bottom: 1px solid var(--border-color); font: var(--code); }
+.ip-preview dl { row-gap: 6px; }
+.ip-preview > div { margin: 7px 4px 0; }
 .image-actions {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
