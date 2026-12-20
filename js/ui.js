@@ -1,6 +1,9 @@
 // Shared controls for the editor, viewer and options page.
 function uiIcon(name) {
     const paths = {
+        info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 11v5m0-9v.2',
+        panel: 'M4 4h16a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1M15 4v16M8 9l3 3-3 3',
+        braces: 'M9 3H7a2 2 0 0 0-2 2v4l-2 3 2 3v4a2 2 0 0 0 2 2h2M15 3h2a2 2 0 0 1 2 2v4l2 3-2 3v4a2 2 0 0 1-2 2h-2',
         moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
         sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
         copy: 'M11 9h8q2 0 2 2v8q0 2-2 2h-8q-2 0-2-2v-8q0-2 2-2M15 6V5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2h1',
@@ -488,6 +491,31 @@ function initTree(output, getSource, showVisible) {
     };
 }
 
+function addDetailsButton(toolbar, info) {
+    const button = document.createElement("button");
+    button.id = "btn-details";
+    button.title = "JSON details";
+    button.setAttribute("aria-label", button.title);
+    button.innerHTML = uiIcon("info");
+    const details = document.createElement("div");
+    details.id = "json-details";
+    details.popover = "auto";
+    details.innerHTML = "<h2>JSON details</h2>";
+    details.append(info);
+    button.popoverTargetElement = details;
+    toolbar.append(button, details);
+    function position() {
+        const rect = button.getBoundingClientRect();
+        details.style.right = innerWidth - rect.right + "px";
+        const above = rect.bottom + 150 > innerHeight && rect.top > 150;
+        details.style.top = above ? "auto" : rect.bottom + 8 + "px";
+        details.style.bottom = above ? innerHeight - rect.top + 8 + "px" : "auto";
+    }
+    details.onbeforetoggle = position;
+    window.addEventListener("resize", position);
+    return button;
+}
+
 function initOutput(pane, getSource) {
     const toolbar = document.getElementById("editor-toolbar");
     const controls = document.createElement("div");
@@ -500,17 +528,19 @@ function initOutput(pane, getSource) {
     toolbar.prepend(controls);
     const selector = controls.querySelector("select");
     const keep = controls.querySelector("input");
-    const status = document.createElement("div");
-    status.className = "json-status";
-    status.innerHTML = '<span></span><span></span><span></span>';
-    const [total, visible, size] = status.children;
-    pane.parentElement.append(status);
+    const info = document.createElement("dl");
+    info.className = "json-info";
+    info.setAttribute("aria-label", "JSON details");
+    info.innerHTML = '<div><dt>Lines</dt><dd></dd></div><div hidden><dt>Visible</dt><dd></dd></div>' +
+        '<div><dt>Size</dt><dd></dd></div>';
+    const [total, visible, size] = info.querySelectorAll("dd");
     let index;
     const renderTree = initTree(pane, getSource, count => {
-        visible.textContent = count < index.rows.length ? count.toLocaleString() + " visible" : "";
+        visible.parentElement.hidden = count === index.rows.length;
+        visible.textContent = count.toLocaleString();
     });
     const modes = toolbar.querySelector(".view-modes");
-    if (modes) toolbar.prepend(modes);
+    if (modes) toolbar.prepend(info, modes);
     const folds = toolbar.querySelector(".fold-tools");
     const notice = document.createElement("div");
     notice.className = "output-notice";
@@ -522,6 +552,7 @@ function initOutput(pane, getSource) {
         return converted ?? prettyJson(getSource(), 0, keep.checked).text;
     });
 
+    const detailsButton = modes ? null : addDetailsButton(toolbar, info);
     function render(next, reset = false) {
         hideMediaPreview();
         if (reset || value !== next || typeof next === "string" || index?.keep !== keep.checked) {
@@ -529,12 +560,12 @@ function initOutput(pane, getSource) {
             index = next === undefined ? null : indexJson(treeValue, keep.checked);
         }
         value = next;
-        status.hidden = !index;
-        visible.textContent = "";
-        if (index) {
-            const lines = index.rows.length;
-            total.textContent = lines.toLocaleString() + (lines === 1 ? " JSON line" : " JSON lines");
+        if (detailsButton) {
+            detailsButton.disabled = !index;
+            if (!index) detailsButton.popoverTargetElement.hidePopover();
         }
+        visible.parentElement.hidden = true;
+        if (index) total.textContent = index.rows.length.toLocaleString();
         const format = selector.value;
         const json = format === "JSON";
         keep.disabled = !json || pane.hidden;

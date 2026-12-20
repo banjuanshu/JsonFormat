@@ -33,93 +33,121 @@
     box-sizing: border-box;
 }
 
-/* One rail for response tools and history. */
+/* Response sidebar */
 #right-panel {
     position: relative;
-    container-type: inline-size;
-    min-width: 234px;
-    max-width: 55%;
     flex: none;
+    min-width: 268px;
+    max-width: 50%;
 }
-#right-panel.collapsed { min-width: 56px; max-width: 56px; }
-#right-panel.collapsed :is(#resize-handle, .toolbar, #history-list) { display: none; }
 #right-panel .panel {
     height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 0;
     border-left: 1px solid var(--border-color);
     border-radius: 0;
     box-shadow: none;
 }
-#editor-toolbar, #editor-toolbar .view-modes, #editor-toolbar .fold-tools {
+.side-heading, .history-heading {
+    flex: none;
     display: flex;
     align-items: center;
-    justify-content: space-evenly;
-    gap: 2px;
-    padding: 0;
-    margin: 0;
-    border: 0;
+    gap: 4px;
+    padding: 12px 14px 10px 18px;
 }
+.side-heading h2 svg { stroke-width: 2.2; }
+#panel-toggle { padding: 0; width: 33px; }
+#panel-toggle svg { width: 19px; height: 19px; }
 #editor-toolbar {
+    display: flex;
     flex: none;
-    padding: 8px 4px;
+    flex-direction: column;
+    gap: 14px;
+    padding: 0 16px 18px;
     user-select: none;
-    overflow: auto;
-    border-bottom: 1px solid var(--border-color);
 }
-#editor-toolbar button {
-    flex: none;
-    width: 32px;
-    min-width: 0;
-    height: 32px;
-    margin: 0;
-    padding: 0;
+.view-modes {
+    display: flex;
+    gap: 3px;
+    padding: 3px;
+    border-radius: 9px;
+    background: var(--canvas);
 }
-#editor-toolbar button span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-}
-#editor-toolbar .output-controls { margin: 0; gap: 6px; }
-#editor-toolbar :is(#level, #output-format) {
-    appearance: none;
-    text-align: center;
-    width: 50px;
-    height: 30px;
-    padding: 0;
-    margin: 0;
-    font-size: 11px;
-}
-#editor-toolbar :is([aria-pressed="true"], [aria-expanded="true"]) {
+.view-modes button { flex: 1; padding: 0 6px; }
+.view-modes [aria-pressed="true"] {
     color: var(--accent);
-    background: var(--tint);
+    background: var(--bg-color);
+    box-shadow: 0 1px 4px #15376520;
+    font-weight: 600;
 }
-@container (max-width: 460px) {
-    #editor-toolbar { flex-wrap: wrap; row-gap: 5px; }
-    #editor-toolbar .view-modes { margin-right: auto; }
-    #editor-toolbar .output-controls { order: 1; flex-basis: calc(100% - 120px); }
-    #editor-toolbar .fold-tools { order: 2; }
+.output-controls { margin: 0; justify-content: space-between; }
+.output-controls select { width: 40%; }
+.output-controls label { font-size: 13px; gap: 7px; min-height: 32px; }
+.output-controls input { width: 15px; height: 15px; }
+.fold-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+    padding: 14px 0 0;
+    border: 0;
+    border-top: 1px solid var(--border-color);
 }
-@media (min-width: 741px) {
-    #right-panel.collapsed #editor-toolbar {
-        flex-flow: column nowrap;
-        padding-inline: 2px;
-        justify-content: flex-start;
-        gap: 6px;
-        max-height: 100%;
-        border: 0;
-    }
-    #right-panel.collapsed :is(.view-modes, .output-controls, .fold-tools) {
-        flex: none;
-        flex-direction: column;
-        gap: 4px;
-        order: 0;
-        margin: 0;
-    }
-    #right-panel.collapsed .fold-tools {
-        padding-block: 6px;
-        border-block: 1px solid var(--border-color);
-    }
+.fold-tools button { border: 1px solid var(--border-color); padding: 0 3px; gap: 5px; }
+.fold-tools select { grid-column: 1 / -1; margin: 0; width: 100%; }
+#editor-toolbar :is(button, select) { height: 35px; }
+#editor-toolbar #btn-copy { height: 37px; margin: 0; font-weight: 600; }
+.history-heading {
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-color);
+}
+#history-toggle { color: var(--text-color); font-weight: 600; font-size: 14px; padding: 0 6px; }
+#history-toggle svg:first-child { color: var(--accent); }
+#history-toggle svg:last-child { width: 14px; color: var(--muted); }
+#history-toggle[aria-expanded="true"] svg:last-child { transform: rotate(90deg); }
+#clear-history-btn { font-size: 12px; padding: 0 6px; }
+
+/* Compact sidebar. The same buttons and keyboard order are retained. */
+#right-panel.collapsed { min-width: 74px; max-width: 74px; }
+#right-panel.collapsed :is(#resize-handle, h2, #history-list, #clear-history-btn,
+    button span, #history-toggle svg:last-child) { display: none; }
+#right-panel.collapsed .panel { background: var(--surface); scrollbar-width: thin; }
+.collapsed .side-heading, .collapsed .history-heading,
+.collapsed #editor-toolbar, .collapsed .view-modes,
+.collapsed .output-controls, .collapsed .fold-tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 0;
+    gap: 5px;
+}
+.collapsed .side-heading { padding: 8px 0; }
+.collapsed #panel-toggle svg { transform: scaleX(-1); }
+.collapsed #editor-toolbar { gap: 10px; padding: 0 5px 12px; }
+.collapsed .view-modes { width: 100%; background: none; }
+.collapsed .view-modes [aria-pressed="true"] { background: var(--tint); box-shadow: none; }
+.collapsed #editor-toolbar button, .collapsed #history-toggle {
+    flex: none;
+    min-width: 0;
+    width: 44px;
+    padding: 0;
+}
+.collapsed #editor-toolbar select { width: 60px; font-size: 11px; padding: 0; }
+.collapsed .output-controls label { font-size: 0; gap: 4px; min-height: 30px; }
+.collapsed .output-controls label span::after { content: "Escapes"; font-size: 11px; }
+.collapsed .fold-tools { padding-top: 9px; width: 100%; }
+.collapsed .fold-tools button { border: none; }
+.collapsed .history-heading { padding: 8px 0; }
+.collapsed .json-info { flex-direction: column; gap: 8px; width: 100%; padding: 8px 0; }
+.collapsed .json-info div + div { border-left: 0; }
+.collapsed .json-info dd { font-size: 12px; }
+.collapsed .json-info dt { font-size: 11px; }
+@media (max-height: 640px) {
+    .collapsed #editor-toolbar { gap: 6px; }
+    .collapsed #editor-toolbar button, .collapsed #editor-toolbar select { height: 30px; }
+    .collapsed .json-info { padding: 5px 0; gap: 4px; }
 }
 
 /* History */
@@ -152,12 +180,12 @@
     color: var(--accent);
 }
 #clear-history-btn:enabled:hover { color: var(--danger); background: var(--diff-removed); }
-#history-list { overflow-y: auto; padding: 8px; }
+#history-list { overflow-y: auto; padding: 0 10px 10px; min-height: 86px; flex: 1; }
 #history-list p { margin: 28px 0; text-align: center; color: var(--muted); }
 .history-item {
     width: 100%;
     height: auto;
-    padding: 14px 10px;
+    padding: 12px 9px;
     gap: 11px;
     border-radius: 9px;
     text-align: left;
@@ -167,6 +195,8 @@
     font-weight: 400;
 }
 .history-item:first-child { background: var(--surface); }
+.history-item:enabled:hover { background: var(--tint); }
+.history-url { font-size: 12px; }
 .history-item > svg { width: 15px; align-self: center; }
 .history-info { display: grid; min-width: 0; flex: 1; gap: 3px; }
 .history-title { display: flex; align-items: center; gap: 8px; color: var(--text-color); font-size: 14px; }
@@ -215,12 +245,12 @@
     margin-left: -7px;
 }
 @media (max-width: 740px) {
-    #main-container { flex-direction: column; }
-    #right-panel.collapsed { min-width: 100%; max-width: 100%; }
-    #right-panel.collapsed .panel { border: 0; border-top: 1px solid var(--border-color); }
-    #right-panel.collapsed #editor-toolbar { border: 0; padding-block: 5px; }
-    #right-panel:not(.collapsed) { position: absolute; inset: 10px 10px 10px auto; max-width: calc(100% - 20px); }
-    #right-panel:not(.collapsed) .panel { border: 1px solid var(--border-color); border-radius: 10px; box-shadow: 0 10px 40px #112b562b; }
+    #right-panel:not(.collapsed) {
+        position: absolute;
+        inset: 0 0 0 auto;
+        max-width: 100%;
+        box-shadow: -6px 0 30px #112b5626;
+    }
     #resize-handle { display: none; }
     #diff-view { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
     .diff-header { padding: 7px 12px; }

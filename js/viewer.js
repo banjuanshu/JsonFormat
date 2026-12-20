@@ -131,27 +131,41 @@ function loadHistoryList() {
 
 function initHistory() {
     const panel = document.getElementById('right-panel');
-    const toggle = document.getElementById('history-toggle');
+    const toggle = document.getElementById('panel-toggle');
+    const history = document.getElementById('history-toggle');
+    const list = document.getElementById('history-list');
     const handle = document.getElementById('resize-handle');
     const key = 'json_viewer_right_panel_collapsed';
     const narrow = matchMedia('(max-width: 740px)');
-    const setCollapsed = collapsed => {
+    function setCollapsed(collapsed) {
         panel.classList.toggle('collapsed', collapsed);
         toggle.setAttribute('aria-expanded', String(!collapsed));
-        toggle.title = collapsed ? 'Show history' : 'Hide history';
-    };
-    panel.style.width = localStorage.getItem('json_viewer_width') || '324px';
-    const restorePanel = () => setCollapsed(narrow.matches || localStorage.getItem(key) !== 'false');
+        toggle.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+        toggle.setAttribute('aria-label', toggle.title);
+        document.getElementById('level').options[0].text = collapsed ? 'Level' : 'Expand to level';
+        history.setAttribute('aria-expanded', String(!collapsed && !list.hidden));
+        history.title = collapsed || list.hidden ? 'Show history' : 'Hide history';
+    }
+    panel.style.width = localStorage.getItem('json_viewer_width') || '304px';
+    const restorePanel = () => setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
     restorePanel();
     narrow.onchange = restorePanel;
     toggle.onclick = () => {
         setCollapsed(!panel.classList.contains('collapsed'));
         if (!narrow.matches) localStorage.setItem(key, panel.classList.contains('collapsed'));
     };
-    document.getElementById('close-history').onclick = () => {
-        toggle.click();
-        toggle.focus();
+    history.onclick = () => {
+        list.hidden = !panel.classList.contains('collapsed') && !list.hidden;
+        setCollapsed(false);
+        if (!list.hidden) history.scrollIntoView({block: 'nearest'});
     };
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && narrow.matches && !panel.classList.contains('collapsed') &&
+            !panel.closest('[hidden]') && !document.querySelector(':popover-open')) {
+            setCollapsed(true);
+            toggle.focus();
+        }
+    });
     document.getElementById('clear-history-btn').onclick = () => {
         if (confirm('Clear all history for this site?')) {
             localStorage.removeItem('json_viewer_history');
@@ -163,7 +177,7 @@ function initHistory() {
         const start = event.clientX;
         const width = panel.offsetWidth;
         handle.setPointerCapture(event.pointerId);
-        handle.onpointermove = move => panel.style.width = Math.max(234, width + start - move.clientX) + 'px';
+        handle.onpointermove = move => panel.style.width = Math.max(268, width + start - move.clientX) + 'px';
     };
     handle.onlostpointercapture = () => {
         handle.onpointermove = null;
@@ -260,16 +274,17 @@ function load() {
         '<main class="workspace" id="main-container">' +
         '<section class="panel" id="json-container">' +
         '<div class="tree-pane" id="json-content"></div><pre id="raw-json" hidden></pre></section>' +
-        '<aside id="right-panel" class="collapsed"><div id="resize-handle"></div><div class="panel">' +
-        '<div id="editor-toolbar" role="group" aria-label="JSON tools">' +
-        '<div class="view-modes"><button id="parsed" aria-label="Formatted" title="Formatted" aria-pressed="true">' + uiIcon('tree') + '</button>' +
-        '<button id="raw" aria-label="Raw" title="Raw" aria-pressed="false">' + uiIcon('code') + '</button></div>' +
-        '<button id="history-toggle" aria-label="History" aria-controls="history-list">' +
-        uiIcon('history') + '</button><button id="btn-theme"></button></div>' +
-        '<div class="toolbar"><h2>' + uiIcon('history') + 'History <span id="history-count"></span></h2>' +
-        '<button id="clear-history-btn">Clear all</button>' +
-        '<button id="close-history" aria-label="Hide history" title="Hide history">' + uiIcon('close') +
-        '</button></div><div id="history-list"></div></div></aside></main>';
+        '<aside id="right-panel" aria-label="JSON tools"><div id="resize-handle"></div><div class="panel">' +
+        '<div class="side-heading"><h2>' + uiIcon('braces') + 'JSON tools</h2>' +
+        '<button id="btn-theme"></button><button id="panel-toggle" aria-controls="editor-toolbar">' + uiIcon('panel') + '</button></div>' +
+        '<div id="editor-toolbar" role="group" aria-label="Format and copy">' +
+        '<div class="view-modes" role="group" aria-label="View">' +
+        '<button id="parsed" aria-label="Formatted" title="Formatted" aria-pressed="true">' + uiIcon('tree') + '<span>Formatted</span></button>' +
+        '<button id="raw" aria-label="Raw" title="Raw" aria-pressed="false">' + uiIcon('code') + '<span>Raw</span></button></div></div>' +
+        '<div class="history-heading"><button id="history-toggle" aria-label="History" aria-controls="history-list">' +
+        uiIcon('history') + '<span>History</span><span id="history-count"></span>' + uiIcon('right') + '</button>' +
+        '<button id="clear-history-btn">Clear all</button></div>' +
+        '<div id="history-list"></div></div></aside></main>';
 
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
