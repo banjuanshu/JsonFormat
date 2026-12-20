@@ -1,69 +1,66 @@
-[![JSON Format 3.3 Chrome 扩展](store-assets-3.3/promo/marquee-1400x560.png)](https://www.youtube.com/watch?v=9PYJRRRqBBY)
+# JSON Format
 
-# JSON Format - 简单强大的 JSON 查看器
+**在 Chrome 里直接读懂接口响应，批量提取字段，找出两次请求之间的变化。**
 
-[English](./README.md) · [观看 35 秒演示](https://www.youtube.com/watch?v=9PYJRRRqBBY) · [查看截图](store-assets-3.3/screenshots) · [使用网页版](https://json.001024.com/)
+打开返回 JSON 对象或数组的接口地址，扩展会自动把整段响应排成一棵可折叠的树。你可以在原页面核对图片、导出一列 ID，或对比上一次的结果，省去来回复制整段 JSON 的步骤。
 
-一款轻量级、高性能且功能丰富的 Chrome JSON 格式化扩展，完美适配 Manifest V3。
+**[安装 Chrome 扩展](https://chromewebstore.google.com/detail/json-format/cacimhdphkcihjfpnpmmndgjjnnfoobm)** · [在线试用](https://json.001024.com/) · [观看 35 秒演示](https://www.youtube.com/watch?v=9PYJRRRqBBY) · [English](README.md)
 
-该扩展可以自动检测浏览器中的原始 JSON 内容，并将其转换为美观、易读的可折叠树形结构。帮助开发者更高效地查看和调试 JSON 数据。
+![接口响应页中，悬停在相册封面链接上即可查看图片、尺寸和文件大小](store-assets-3.3/screenshots/01-image-preview.png)
 
-## 核心功能
+## 直接在响应里核对数据
 
-- **自动格式化**：自动将 JSON 响应转换为可读的树形结构。
-- **JSON 编辑器**：专门的编辑器页面 (`editor.html`)，支持手动输入 JSON 进行格式化。
-- **快捷键支持**：在任何页面按下 `Alt + J` 即可快速打开 JSON 编辑器。
-- **可折叠树形视图**：点击对象或数组起始行的箭头或右侧空白处即可展开和收起，折叠后保留原行号。
-- **语法高亮**：为键、字符串、数字、布尔值和 null 值提供语法高亮。
-- **接口响应页侧栏**：切换格式化视图和原文，按层级展开或复制结果。
-- **字段筛选**：按 Tab 补全字段路径，保留匹配分支的层级，按逗号或换行分隔导出字段值。
-- **格式转换**：直接在结果区查看 XML、YAML 或 TOML。
-- **悬停预览**：鼠标悬停可预览图片和 MP4。悬停公网 IP 时，若无缓存，会将该地址发送至 `json.001024.com/ipquery` 查询归属地和运营商。内网和特殊地址仅在本地识别。
-- **历史记录**：自动保存最近查看的 JSON。从侧边栏即可快速访问。
-- **Diff 对比**：支持将当前 JSON 与历史记录并排对比。
-  - **同步滚动**：左右两边内容同步滚动，方便行对行比对。
-  - **对齐视图**：键值对齐显示，方便对比。
-  - **颜色标记**：新增（绿色）、移除（红色）和修改（黄色）字段一目了然。
-  - **同步折叠**：在对比视图中折叠节点时，保持结构对齐。
-- **链接自动识别**：自动识别字符串中的 URL 并转换为可点击链接。
-- **历史记录管理**：
-  - **可收起面板**：支持将右侧面板彻底收起，节省空间。
-  - 查看每条记录的时间戳和来源 URL。
-  - 支持拖拽调整面板宽度。
-  - 一键清空历史记录。
+- **返回的封面图对吗？** 悬停图片链接就能预览，查看尺寸和可用的文件信息。MP4 链接支持静音预览，色值旁会显示色块。
+- **这个字段属于哪一层？** 用 **Expand to level** 先看外层结构，再点击箭头或节点右侧空白处展开分支。折叠后保留原行号，方便和同事对照。
+- **只需要其中一个对象？** 右键选择 **Copy node JSON**，也可以单独复制字段名或值。想确认接口原样返回了什么，切到 **Raw** 即可。
 
-## 安装
+## 试一试，提取相册里的全部图片 ID
 
-### 通过 Chrome 应用商店安装
-[Chrome 应用商店下载](https://chromewebstore.google.com/detail/json-format/cacimhdphkcihjfpnpmmndgjjnnfoobm)
+[在网页版打开示例数据](https://json.001024.com/#json=%7B%22photos%22%3A%5B%7B%22id%22%3A2401%2C%22title%22%3A%22Sunset%20Lake%22%7D%2C%7B%22id%22%3A2402%2C%22title%22%3A%22Boreal%20Forest%22%7D%5D%7D)，无需安装扩展。
 
-### 手动安装 (开发者模式)
+1. 点 **Filter**，输入 `photos.i`，按 **Tab** 补全为 `photos.id`。路径会匹配整个数组，无需逐个填写下标。
+2. 两栏都只显示匹配的分支，保留原来的层级和顺序。筛选期间左侧只读，关闭筛选即可恢复原文。
+3. 按用途选择结果。要把数据交给另一个接口，用 **Copy JSON**。只需要 ID 列表，选一种文本格式下载。
 
-1. 克隆或下载本项目代码。
-2. 打开 Chrome 并访问 `chrome://extensions/`。
-3. 开启右上角的 **开发者模式 (Developer mode)**。
-4. 点击 **加载已解压的扩展程序 (Load unpacked)**。
-5. 选择项目目录 (`JsonFormat`)。
+| 操作 | 示例结果（JSON 省略缩进） |
+| --- | --- |
+| **Copy JSON** | `{"photos":[{"id":2401},{"id":2402}]}` |
+| **Comma list** | `2401,2402` |
+| **One per line** | 第一行是 `2401`，第二行是 `2402` |
 
-## 使用说明
+扩展的响应页也能在右侧 **Filter by field** 中[筛选并导出字段](store-assets-3.3/screenshots/03-filter-and-export.png)。文本下载直接拼接字段值，保留值内的逗号和换行，对象和数组写成紧凑 JSON。
 
-1. 打开任何返回原始 JSON 响应的 URL（例如 API 接口）。
-2. 扩展程序会自动格式化 JSON 内容。
-3. 使用 **右侧面板** 查看历史记录。
-4. 点击历史记录项进入 **Diff 对比模式**。
-5. 拖拽历史面板边缘可调整宽度。
+## 接口更新后，哪些字段变了？
 
-## 构建打包
+在 Chrome 中再次打开接口，点右侧 **History**，选择同一站点之前的记录。左边是当前响应，右边是历史响应。两边同步滚动和折叠，新增、删除和修改的字段分别标出。
 
-如需为 Chrome 应用商店打包项目（压缩 JS/CSS 并生成 ZIP）：
+下图中，`published` 从 `false` 变成了 `true`，图片宽度从 `960` 变成了 `1440`。还可以看到新增的 `featured` 和已删除的 `draft`。
+
+![当前响应与历史响应并排显示，突出标记发布状态、图片尺寸和字段增删](store-assets-3.3/screenshots/04-history-diff.png)
+
+## 手头只有一段 JSON？
+
+点击扩展图标、按 `Alt + J`，或打开[网页版编辑器](https://json.001024.com/)。把日志或开发者工具里的 JSON 粘到左侧，右边会显示格式化结果。**自动接管接口响应和历史对比需要 Chrome 扩展。**
+
+- [双栏编辑器](store-assets-3.3/screenshots/02-editor-and-copy.png)支持联动滚动。在 JSON 视图中，鼠标移到任一栏，两边会同时高亮对应行。
+- 勾选 **Keep escapes** 可保留 `\u4e2d` 等原始写法。切换输出格式可直接复制 XML、[YAML](store-assets-3.3/screenshots/05-yaml-dark.png) 或 TOML。TOML 会将 `null` 转为字符串 `"null"` 并显示提示。
+- 完整展开达到 10,000 行时，树形视图仅渲染可视区域及附近的行。浏览器查找只能匹配已渲染的行，全文检索请用左侧输入框或响应页的 **Raw** 视图。
+
+## 数据与隐私
+
+格式化、筛选和对比在浏览器内完成。扩展把响应内容和 URL 保存在当前站点的 `localStorage` 中，最多保留最近 17 条。可在 **History** 旁点击 **Clear all** 清除该站点的记录。
+
+悬停媒体链接会请求原地址。悬停公网 IP 时，若无缓存，扩展或网页版会将该 IP 发送至 `json.001024.com/ipquery` 查询归属地和运营商。内网和特殊用途地址仅在本地识别。
+
+## 从源码运行
+
+克隆仓库后，打开 `chrome://extensions/`，开启**开发者模式**，点击**加载已解压的扩展程序**，选择包含 `manifest.json` 的项目根目录。
+
+如需生成扩展包，在项目根目录执行以下命令。输出文件为 `JsonFormat.zip`。
 
 ```bash
-npm install
+npm ci
 node build.js
 ```
 
-生成的 `JsonFormat.zip` 文件将位于项目根目录。
-
-## 许可证
-
-ISC
+[网页版使用与部署说明](web/README.md) · ISC 许可证
