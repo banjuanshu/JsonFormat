@@ -206,13 +206,11 @@ function showDiff(item, trigger) {
     const buttons = Array.from(panes, pane => Array.from(pane.querySelectorAll('.collapser')));
     let syncing;
     panes.forEach((pane, i) => {
+        numberTree(pane, pane.querySelector(".diff-tree > .hoverable"));
         bindFoldClicks(pane, button => {
             const index = buttons[i].indexOf(button);
             const collapse = !button.parentElement.classList.contains('collapsed');
-            for (const side of buttons) {
-                side[index].parentElement.classList.toggle('collapsed', collapse);
-                side[index].setAttribute('aria-expanded', String(!collapse));
-            }
+            for (const side of buttons) setCollapsed(side[index], collapse);
         });
         pane.onscroll = () => {
             if (pane === syncing) return;
@@ -223,6 +221,19 @@ function showDiff(item, trigger) {
             requestAnimationFrame(() => { syncing = null; });
         };
     });
+}
+
+function renderRaw(source, raw) {
+    const lines = raw.split("\n");
+    source.style.setProperty("--digits", String(lines.length).length);
+    const fragment = document.createDocumentFragment();
+    lines.forEach((text, index) => {
+        const line = document.createElement("span");
+        line.dataset.line = index + 1;
+        line.textContent = text + (index === lines.length - 1 ? "" : "\n");
+        fragment.append(line);
+    });
+    source.append(fragment);
 }
 
 let currentJSON;
@@ -258,7 +269,7 @@ function load() {
     const rawBtn = document.getElementById('raw');
     const foldTools = document.querySelector('#editor-toolbar .fold-tools');
     function switchView(isRaw) {
-        if (isRaw && !source.textContent) source.textContent = raw;
+        if (isRaw && !source.firstChild) renderRaw(source, raw);
         source.hidden = !isRaw;
         tree.hidden = isRaw;
         parsedBtn.setAttribute('aria-pressed', String(!isRaw));

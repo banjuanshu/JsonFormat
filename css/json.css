@@ -8,19 +8,29 @@
 }
 #json-container {
     flex: 1;
+    isolation: isolate;
     border: 0;
     border-radius: 0;
     box-shadow: none;
 }
 #raw-json {
+    position: relative;
     flex: 1;
     margin: 0;
-    padding: 16px 22px 20px;
+    padding: 16px 16px 20px calc(var(--gutter-width) + 16px);
+    background: linear-gradient(to right, var(--surface) calc(var(--gutter-width) - 1px),
+        var(--border-color) 0 var(--gutter-width), transparent 0);
     overflow: auto;
     font: var(--code);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     tab-size: 4;
+}
+#raw-json > span::before {
+    content: attr(data-line);
+    position: absolute;
+    left: 0;
+    box-sizing: border-box;
 }
 
 /* One rail for response tools and history. */

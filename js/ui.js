@@ -111,6 +111,37 @@ function bindFoldClicks(pane, toggle) {
     });
 }
 
+// Mirror each foldable range in the gutter, including its closing bracket.
+const foldLines = new WeakMap();
+
+function numberTree(pane, root) {
+    const gutter = document.createElement("div");
+    gutter.className = "line-numbers";
+    gutter.setAttribute("aria-hidden", "true");
+    let line = 0;
+    function visit(row, parent, gap) {
+        gap = gap || row.classList.contains("diff-gap");
+        parent.append(gap ? "\n" : ++line + "\n");
+        const list = row.lastElementChild;
+        if (!list?.classList.contains("collapsible")) return;
+        const group = document.createElement("span");
+        foldLines.set(row, group);
+        for (const item of list.children) visit(item.firstElementChild, group, gap);
+        group.append(gap ? "\n" : ++line + "\n");
+        parent.append(group);
+    }
+    visit(root, gutter, false);
+    gutter.style.setProperty("--digits", String(line).length);
+    pane.append(gutter);
+}
+
+function setCollapsed(button, collapsed) {
+    const row = button.parentElement;
+    row.classList.toggle("collapsed", collapsed);
+    button.setAttribute("aria-expanded", String(!collapsed));
+    foldLines.get(row).hidden = collapsed;
+}
+
 function initTree(output) {
     const toolbar = document.getElementById('editor-toolbar');
     const tools = document.createElement('div');
@@ -127,11 +158,6 @@ function initTree(output) {
     let nodes = [];
     let depthLimit = Infinity;
     const manualFolds = new Map();
-
-    function setCollapsed(button, collapsed) {
-        button.parentElement.classList.toggle("collapsed", collapsed);
-        button.setAttribute("aria-expanded", String(!collapsed));
-    }
 
     function applyFolds() {
         for (const button of nodes) {
@@ -171,6 +197,7 @@ function initTree(output) {
         expand.disabled = collapse.disabled = level.disabled = true;
         if (value === undefined) return;
         output.innerHTML = jsonToHTML(value, "");
+        numberTree(output, output.firstElementChild);
         let maxDepth = 0;
         for (const icon of output.querySelectorAll(".collapser")) {
             const node = icon.parentElement;
