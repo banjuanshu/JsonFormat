@@ -294,9 +294,8 @@ function setupBranch(button, row, collapsed) {
 }
 
 // Keep DOM size proportional to the viewport even for hundreds of thousands of lines.
-function windowedTree(pane, index, getSource) {
+function windowedTree(pane, index, getSource, visible) {
     const { rows, keep } = index;
-    const visible = new Uint32Array(rows.length);
     const tree = document.createElement("div");
     tree.id = "json";
     tree.className = "windowed";
@@ -375,17 +374,12 @@ function windowedTree(pane, index, getSource) {
     document.addEventListener("keydown", selectAll);
     document.addEventListener("copy", copyAll);
     return {
-        refresh() {
-            count = 0;
-            for (let line = 0; line < rows.length; line++) {
-                visible[count++] = line;
-                if (rows[line].collapsed) line = rows[line].end;
-            }
+        refresh(visibleCount) {
+            count = visibleCount;
             numbers.style.paddingTop = tree.style.paddingTop = "0px";
             numbers.style.height = tree.style.height = count * lineHeight + "px";
             first = last = 0;
             draw();
-            return count;
         },
         dispose() {
             observer.disconnect();
@@ -410,7 +404,7 @@ function initTree(output, getSource, showVisible) {
     const collapse = document.getElementById("btn-collapse");
     const level = document.getElementById("level");
 
-    let nodes = [], index, windowed;
+    let nodes = [], index, windowed, visible;
     let depthLimit = Infinity;
     const manualFolds = new Map();
 
@@ -418,17 +412,14 @@ function initTree(output, getSource, showVisible) {
         for (const branch of index.branches) {
             branch.collapsed = manualFolds.get(branch.path) ?? (branch.depth > depthLimit);
         }
-        if (windowed) {
-            showVisible(windowed.refresh());
-        } else {
-            nodes.forEach((button, i) => setCollapsed(button, index.branches[i].collapsed));
-            let visible = 0;
-            for (let i = 0; i < index.rows.length; i++) {
-                visible++;
-                if (index.rows[i].collapsed) i = index.rows[i].end;
-            }
-            showVisible(visible);
+        nodes.forEach((button, i) => setCollapsed(button, index.branches[i].collapsed));
+        let count = 0;
+        for (let line = 0; line < index.rows.length; line++) {
+            visible[count++] = line;
+            if (index.rows[line].collapsed) line = index.rows[line].end;
         }
+        windowed?.refresh(count);
+        showVisible(visible.subarray(0, count));
         level.value = !manualFolds.size && depthLimit > 0 && depthLimit < level.options.length
             ? String(depthLimit) : "";
     }
@@ -467,9 +458,10 @@ function initTree(output, getSource, showVisible) {
         output.replaceChildren();
         expand.disabled = collapse.disabled = level.disabled = true;
         index = nextIndex;
+        visible = value === undefined ? null : new Uint32Array(index.rows.length);
         if (value === undefined) return;
         if (index.rows.length >= 10000) {
-            windowed = windowedTree(output, index, getSource);
+            windowed = windowedTree(output, index, getSource, visible);
         } else {
             output.innerHTML = jsonToHTML(value, index.keep);
             numberTree(output, output.firstElementChild);
@@ -516,7 +508,7 @@ function addDetailsButton(toolbar, info) {
     return button;
 }
 
-function initOutput(pane, getSource) {
+function initOutput(pane, getSource, onLineMap) {
     const toolbar = document.getElementById("editor-toolbar");
     const controls = document.createElement("div");
     controls.className = "output-controls";
@@ -535,9 +527,10 @@ function initOutput(pane, getSource) {
         '<div><dt>Size</dt><dd></dd></div>';
     const [total, visible, size] = info.querySelectorAll("dd");
     let index;
-    const renderTree = initTree(pane, getSource, count => {
-        visible.parentElement.hidden = count === index.rows.length;
-        visible.textContent = count.toLocaleString();
+    const renderTree = initTree(pane, getSource, rows => {
+        visible.parentElement.hidden = rows.length === index.rows.length;
+        visible.textContent = rows.length.toLocaleString();
+        onLineMap?.(rows, index.rows.length);
     });
     const modes = toolbar.querySelector(".view-modes");
     if (modes) toolbar.prepend(info, modes);
@@ -578,6 +571,7 @@ function initOutput(pane, getSource) {
         notice.textContent = "";
         converted = undefined;
         if (pane.hidden) return;
+        if (!json || value === undefined) onLineMap?.(null);
         if (json || value === undefined) {
             renderTree(treeValue, index, reset);
             return;
@@ -606,7 +600,8 @@ function initOutput(pane, getSource) {
     controls.onchange = () => {
         if (pane.hidden) document.getElementById("parsed").click();
         else render(value);
-        pane.scrollTo(0, 0);
+        if (onLineMap) pane.scrollLeft = 0;
+        else pane.scrollTo(0, 0);
     };
     return (next, reset = false) => {
         if (next !== undefined) {

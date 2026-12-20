@@ -10,15 +10,54 @@ const clear = document.getElementById("btn-clear");
 
 let currentJson;
 let formatting = false;
-const renderOutput = initOutput(output, () => input.value);
+let lineCount, visibleRows, totalRows;
+const lineHeight = parseFloat(getComputedStyle(input).lineHeight);
+const lastTop = new Map();
+const renderOutput = initOutput(output, () => input.value, (rows, total) => {
+    visibleRows = rows;
+    totalRows = total;
+    // Wait until auto-formatting has updated the input and its line count.
+    queueMicrotask(() => syncScroll(input));
+});
 initTheme();
 
 function syncLines() {
     lines.scrollTop = input.scrollTop;
 }
 
+function mappedTop(source, top) {
+    const line = Math.floor(top / lineHeight);
+    const offset = top % lineHeight;
+    if (source === output) return visibleRows[line] * lineHeight + offset;
+    // Find the last visible row at or before this line, including a folded parent.
+    let low = 0, high = visibleRows.length;
+    while (low + 1 < high) {
+        const mid = Math.floor((low + high) / 2);
+        if (visibleRows[mid] <= line) low = mid;
+        else high = mid;
+    }
+    return low * lineHeight + (visibleRows[low + 1] === line + 1 ? offset : 0);
+}
+
+function syncScroll(source) {
+    if (currentJson === undefined || !output.firstElementChild) return;
+    const target = source === input ? output : input;
+    const limit = source.scrollHeight - source.clientHeight;
+    const targetLimit = target.scrollHeight - target.clientHeight;
+    const top = source.scrollTop;
+    if (limit > 0 && targetLimit > 0) {
+        if (!visibleRows || totalRows !== lineCount) target.scrollTop = top / limit * targetLimit;
+        else if (visibleRows.length < totalRows) target.scrollTop = mappedTop(source, top);
+        else target.scrollTop = top >= limit - 1 ? targetLimit : top;
+        if (target === input) syncLines();
+    }
+    // Ignore the resulting scroll event, but allow an immediate scroll in reverse.
+    lastTop.set(source, top);
+    lastTop.set(target, target.scrollTop);
+}
+
 function updateLines() {
-    const lineCount = input.value.split("\n").length;
+    lineCount = input.value.split("\n").length;
     lines.textContent = Array.from({ length: lineCount }, (_, i) => i + 1).join("\n");
     document.getElementById('line-count').textContent = lineCount + (lineCount === 1 ? " line" : " lines");
     const size = new Blob([input.value]).size;
@@ -122,7 +161,13 @@ sample.onclick = () => {
 
 input.addEventListener("input", update);
 input.addEventListener("compositionend", update);
-input.addEventListener("scroll", syncLines);
+for (const pane of [input, output]) {
+    pane.addEventListener("scroll", () => {
+        if (lastTop.get(pane) === pane.scrollTop) return;
+        if (pane === input) syncLines();
+        syncScroll(pane);
+    });
+}
 
 document.addEventListener("keydown", event => {
     if ((event.ctrlKey || event.metaKey) && event.key === "a" &&
