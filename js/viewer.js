@@ -334,6 +334,8 @@ function fieldNames(root, parent) {
 
 function initFieldSuggestions(input, root, applyFilter) {
     const list = document.getElementById('field-options');
+    const example = exampleFieldPath(root);
+    input.placeholder = example || 'Enter a field path';
     let parent, names, selected, timer;
     function close() {
         list.hidden = true;
@@ -374,8 +376,8 @@ function initFieldSuggestions(input, root, applyFilter) {
         input.setAttribute('aria-expanded', 'true');
         select(list.firstElementChild);
     }
-    function complete(name) {
-        input.value = parent ? parent + '.' + name : name;
+    function complete(name, prefix = parent) {
+        input.value = prefix ? prefix + '.' + name : name;
         input.setSelectionRange(input.value.length, input.value.length);
         close();
         applyFilter();
@@ -408,6 +410,9 @@ function initFieldSuggestions(input, root, applyFilter) {
         } else if (!list.hidden && (key === 'Tab' || key === 'Enter')) {
             event.preventDefault();
             complete(selected.textContent);
+        } else if (key === 'Tab' && !input.value && example) {
+            event.preventDefault();
+            complete(example, '');
         } else if (key === 'Enter' || key === 'Escape') {
             event.preventDefault();
             clearTimeout(timer);
@@ -476,7 +481,6 @@ function load() {
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
     const filter = document.getElementById('field-path');
-    filter.placeholder = exampleFieldPath(currentJSON) || 'Enter a field path';
     const count = document.getElementById('filter-count');
     const downloads = document.getElementById('field-downloads');
     let filtered, escapedJSON, activePath = '';
