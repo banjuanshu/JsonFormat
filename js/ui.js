@@ -814,15 +814,20 @@ async function showIpDetails(preview, address, signal, position) {
 let hideMediaPreview = () => {};
 let previewLink;
 function bindMediaPreview(pane) {
-    pane.addEventListener("mouseover", event => {
-        const link = event.target.closest("a, .type-string");
+    pane.addEventListener("mouseover", openPreview);
+    // Scrolling can dismiss a preview without the pointer leaving the IP.
+    pane.addEventListener("mousemove", event => {
+        if (!event.buttons && event.target !== previewLink && event.target.hasAttribute("data-ip")) openPreview(event);
+    });
+    pane.addEventListener("click", event => {
+        if (event.detail === 1 && event.target.hasAttribute("data-ip")) openPreview(event);
+    });
+    function openPreview(event) {
+        const link = event.target.closest("a, [data-ip]");
         if (!link || link === previewLink) return;
         let address, filename, video;
-        if (link.matches(".type-string")) {
-            // Only inspect the hovered value, including its original JSON escapes.
-            const text = link.textContent;
-            if (text.length < 4 || text.length > 272) return;
-            try { address = describeIp(JSON.parse(text)); } catch { return; }
+        if (link.hasAttribute("data-ip")) {
+            address = describeIp(link.dataset.ip);
             if (!address) return;
         } else {
             video = /\.mp4$/i.test(link.pathname);
@@ -848,7 +853,8 @@ function bindMediaPreview(pane) {
             preview.style.top = Math.max(6, Math.min(top, innerHeight - height - 6)) + "px";
         }
         const timer = setTimeout(() => {
-            if (!link.isConnected || !link.matches(":hover")) return close();
+            // HTML responses without a doctype use quirks mode, where bare :hover skips spans.
+            if (!link.isConnected || !link.matches("a:hover, [data-ip]:hover")) return close();
             document.body.append(preview);
             if (address) return showIpDetails(preview, address, signal, position);
             const showDetails = () => showMediaDetails(preview, media, link, filename, signal, position);
@@ -894,11 +900,13 @@ function bindMediaPreview(pane) {
                 leaveTimer = setTimeout(close, 250);
             }, { signal });
         }
-        link.addEventListener("mousedown", close, { signal });
+        link.addEventListener("mousedown", e => {
+            if (!address || e.button !== 0 || e.detail > 1) close();
+        }, { signal });
         pane.addEventListener("scroll", close, { signal });
         document.addEventListener("visibilitychange", close, { signal });
         document.addEventListener("keydown", e => {
             if (e.key === "Escape" && !document.fullscreenElement) close();
         }, { signal });
-    });
+    }
 }

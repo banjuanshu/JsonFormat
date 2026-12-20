@@ -1,9 +1,8 @@
-![image](https://github.com/banjuanshu/JsonFormat/blob/master/promo_1400x560.png)
-
+[![JSON Format 3.3 for Chrome](store-assets-3.3/promo/marquee-1400x560.png)](https://www.youtube.com/watch?v=9PYJRRRqBBY)
 
 # JSON Format - Easy & Powerful Viewer
 
-[中文](./README_CN.md)
+[中文](./README_CN.md) · [Watch the 35-second demo](https://www.youtube.com/watch?v=9PYJRRRqBBY) · [Screenshots](store-assets-3.3/screenshots) · [Try the web editor](https://json.001024.com/)
 
 A lightweight, high-performance, and feature-rich JSON formatter extension for Chrome, fully compatible with Manifest V3.
 
@@ -14,12 +13,12 @@ This extension automatically detects raw JSON content in your browser and presen
 - **Auto-Formatting**: Automatically formats JSON responses into a readable tree structure.
 - **JSON Editor**: A dedicated page (`editor.html`) for manual JSON input and formatting.
 - **Keyboard Shortcuts**: Press `Alt + J` to quickly open the JSON Editor from any page.
-- **Collapsible Trees**: Easily expand and collapse JSON objects and arrays. Click the `-`/`/` icons or the `{...}` placeholders to toggle visibility.
+- **Collapsible Trees**: Click the arrow or the empty space on an object or array's opening line to toggle it. Line numbers stay aligned with the fully expanded JSON.
 - **Syntax Highlighting**: Color-coded output for keys, strings, numbers, booleans, and null values.
-- **Floating Toolbar**: Quick actions at the top right:
-  - **Parsed/Raw View**: Toggle between formatted tree and original text.
-  - **Expand/Collapse All**: One-click to expand or collapse all nodes.
-  - **Copy**: Copy formatted or raw JSON to clipboard.
+- **Response Sidebar**: Switch between Formatted and Raw, expand to a specific depth, or copy the result.
+- **Field Filters**: Press Tab to complete a field path, keep matching branches, and export values separated by commas or line breaks.
+- **Conversion**: View the result as XML, YAML, or TOML.
+- **Previews**: Hover over an image or MP4 URL to preview it. Hovering over a public IP sends the address to `json.001024.com/ipquery` for location and ISP details unless cached. Private and special addresses are classified locally.
 - **History Records**: Automatically saves your recent JSON views. Access them from the sidebar to revisit previous data.
 - **Diff Comparison**: Compare the current JSON with any historical record side-by-side.
   - **Synchronized Scrolling**: Both sides scroll together for easier comparison.

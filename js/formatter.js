@@ -43,6 +43,8 @@ function valueToHTML(value, literal) {
     else if (valueType == "string")
         if (/^https?:\/\/[^\s]+$/i.test(value))
             output += decorateWithSpan('"', "type-string") + '<a href="' + htmlEncode(value) + '" target="_blank" rel="noopener noreferrer">' + htmlEncode((literal ?? JSON.stringify(value)).slice(1, -1)) + '</a>' + decorateWithSpan('"', "type-string");
+        else if (describeIp(value))
+            output += '<span class="type-string" data-ip="' + htmlEncode(value) + '">' + htmlEncode(literal ?? JSON.stringify(value)) + '</span>';
         else
             output += colorSwatch(value) + decorateWithSpan(literal ?? JSON.stringify(value), "type-string");
     else if (valueType == "boolean")

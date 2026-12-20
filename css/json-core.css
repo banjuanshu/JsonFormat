@@ -341,6 +341,7 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
 .type-boolean { color: var(--syntax-bool); }
 .type-number { color: var(--syntax-num); }
 .type-string { color: var(--syntax-str); }
+.type-string[data-ip] { cursor: text; text-decoration: underline dotted; text-underline-offset: 3px; }
 .color-swatch {
     width: 14px;
     height: 14px;

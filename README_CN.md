@@ -1,8 +1,8 @@
-![image](https://github.com/banjuanshu/JsonFormat/blob/master/promo_1400x560.png)
+[![JSON Format 3.3 Chrome 扩展](store-assets-3.3/promo/marquee-1400x560.png)](https://www.youtube.com/watch?v=9PYJRRRqBBY)
 
 # JSON Format - 简单强大的 JSON 查看器
 
-[English](./README.md)
+[English](./README.md) · [观看 35 秒演示](https://www.youtube.com/watch?v=9PYJRRRqBBY) · [查看截图](store-assets-3.3/screenshots) · [使用网页版](https://json.001024.com/)
 
 一款轻量级、高性能且功能丰富的 Chrome JSON 格式化扩展，完美适配 Manifest V3。
 
@@ -13,12 +13,12 @@
 - **自动格式化**：自动将 JSON 响应转换为可读的树形结构。
 - **JSON 编辑器**：专门的编辑器页面 (`editor.html`)，支持手动输入 JSON 进行格式化。
 - **快捷键支持**：在任何页面按下 `Alt + J` 即可快速打开 JSON 编辑器。
-- **可折叠树形视图**：轻松展开和折叠 JSON 对象与数组。点击 `-`/`+` 图标或 `{...}` 占位符即可切换。
+- **可折叠树形视图**：点击对象或数组起始行的箭头或右侧空白处即可展开和收起，折叠后保留原行号。
 - **语法高亮**：为键、字符串、数字、布尔值和 null 值提供语法高亮。
-- **浮动工具栏**：右上角提供快捷操作：
-  - **Parsed/Raw 切换**：在格式化树和原始文本之间快速切换。
-  - **全部展开/折叠**：一键控制所有节点的显示状态。
-  - **复制**：一键复制格式化后或原始的 JSON 内容到剪贴板。
+- **接口响应页侧栏**：切换格式化视图和原文，按层级展开或复制结果。
+- **字段筛选**：按 Tab 补全字段路径，保留匹配分支的层级，按逗号或换行分隔导出字段值。
+- **格式转换**：直接在结果区查看 XML、YAML 或 TOML。
+- **悬停预览**：鼠标悬停可预览图片和 MP4。悬停公网 IP 时，若无缓存，会将该地址发送至 `json.001024.com/ipquery` 查询归属地和运营商。内网和特殊地址仅在本地识别。
 - **历史记录**：自动保存最近查看的 JSON。从侧边栏即可快速访问。
 - **Diff 对比**：支持将当前 JSON 与历史记录并排对比。
   - **同步滚动**：左右两边内容同步滚动，方便行对行比对。
