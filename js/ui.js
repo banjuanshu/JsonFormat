@@ -98,7 +98,14 @@ function foldButtonForClick(event) {
     if (event.clientY >= top && event.clientY < bottom) return button;
 }
 
-function bindFoldClicks(pane, toggle) {
+function bindTreeClicks(pane, toggle) {
+    pane.addEventListener("dblclick", event => {
+        if (!event.target.matches(".type-string, .property")) return;
+        const text = event.target.firstChild;
+        // URL links have separate one-character spans for their quotes.
+        if (text?.nodeType !== Node.TEXT_NODE || text.length < 2) return;
+        window.getSelection().setBaseAndExtent(text, 1, text, text.length - 1);
+    });
     pane.addEventListener("mousedown", event => {
         // A double click on blank space can select the newline before the next click.
         if (event.button === 0 && event.detail > 1 && foldButtonForClick(event)) {
@@ -174,7 +181,7 @@ function initTree(output) {
         applyFolds();
     }
 
-    bindFoldClicks(output, button => {
+    bindTreeClicks(output, button => {
         const collapsed = !button.parentElement.classList.contains("collapsed");
         manualFolds.set(button.dataset.path, collapsed);
         setCollapsed(button, collapsed);

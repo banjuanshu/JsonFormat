@@ -207,7 +207,7 @@ function showDiff(item, trigger) {
     let syncing;
     panes.forEach((pane, i) => {
         numberTree(pane, pane.querySelector(".diff-tree > .hoverable"));
-        bindFoldClicks(pane, button => {
+        bindTreeClicks(pane, button => {
             const index = buttons[i].indexOf(button);
             const collapse = !button.parentElement.classList.contains('collapsed');
             for (const side of buttons) setCollapsed(side[index], collapse);
