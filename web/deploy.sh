@@ -13,6 +13,7 @@ docker build --pull=false -f web/Dockerfile -t "$image" \
 previous=$(docker inspect --type container -f '{{.Image}}' "$name" 2>/dev/null || true)
 start() {
     docker run -d --name "$name" --restart unless-stopped \
+        --add-host=host.docker.internal:host-gateway \
         -p 127.0.0.1:8091:8080 --read-only --tmpfs /tmp \
         --tmpfs /var/cache/nginx:uid=101,gid=101 --cap-drop ALL \
         --security-opt no-new-privileges "$1"
