@@ -4,6 +4,7 @@ function uiIcon(name) {
         moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
         sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
         copy: 'M11 9h8q2 0 2 2v8q0 2-2 2h-8q-2 0-2-2v-8q0-2 2-2M15 6V5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2h1',
+        key: 'M10 14a5 5 0 1 1 2 2l-5 5H3v-4zM17 7h.01',
         expand: 'm6 9 6-6 6 6M6 15l6 6 6-6',
         collapse: 'm6 3 6 6 6-6M6 21l6-6 6 6',
         history: 'M3 4v6h6M3 10a9 9 0 1 1 2 8M12 7v5l3 2',
@@ -14,6 +15,21 @@ function uiIcon(name) {
         code: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16'
     };
     return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + paths[name] + '"/></svg>';
+}
+
+function writeClipboard(text) {
+    if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
+    // HTTP API responses may not expose the Clipboard API.
+    const field = document.createElement("textarea");
+    field.value = text;
+    field.className = "copy-buffer";
+    document.body.append(field);
+    try {
+        field.select();
+        if (!document.execCommand("copy")) throw new Error("Copy failed");
+    } finally {
+        field.remove();
+    }
 }
 
 function initCopy(getCopyText) {
@@ -27,7 +43,7 @@ function initCopy(getCopyText) {
         const label = copy.querySelector('span');
         clearTimeout(timer);
         try {
-            await navigator.clipboard.writeText(getCopyText());
+            await writeClipboard(getCopyText());
             copy.dataset.result = 'success';
             label.textContent = 'Copied!';
         } catch {
@@ -40,6 +56,88 @@ function initCopy(getCopyText) {
         }, 1500);
     };
     return copy;
+}
+
+function treeCopyText(row, source, action) {
+    if (action === "all") return prettyJson(source).text;
+    const path = [];
+    while (row.parentElement.matches("li")) {
+        const item = row.parentElement;
+        const key = row.querySelector(":scope > .property");
+        path.unshift(key ? JSON.parse(key.textContent) : Array.prototype.indexOf.call(item.parentElement.children, item));
+        row = item.parentElement.parentElement;
+    }
+    const name = path.at(-1);
+    if (action === "key") return name;
+    // Read the source, including folded children, without rounding long numeric IDs.
+    const root = JSON.parse(source, (_, value, context) =>
+        typeof value === "number" && context?.source && JSON.rawJSON ? JSON.rawJSON(context.source) : value);
+    const value = path.reduce((parent, key) => parent[key], root);
+    if (action === "value" && typeof value === "string") return value;
+    const node = action === "node" && typeof name === "string" ? { [name]: value } : value;
+    return JSON.stringify(node, null, 4);
+}
+
+function bindTreeCopy(pane, getSource) {
+    pane.addEventListener("contextmenu", event => {
+        const row = event.target.closest("#json, .hoverable");
+        if (!row || event.shiftKey || row.closest(".diff-gap")) return;
+        event.preventDefault();
+        const menu = document.createElement("div");
+        menu.className = "tree-copy-menu";
+        menu.popover = "auto";
+        menu.setAttribute("role", "menu");
+        menu.setAttribute("aria-label", "Copy JSON");
+        for (const [action, icon, label] of [
+            ["value", "copy", "Copy value"], ["key", "key", "Copy key"],
+            ["node", "tree", "Copy node JSON"], ["all", "file", "Copy all JSON"]
+        ]) {
+            const button = document.createElement("button");
+            button.dataset.action = action;
+            button.setAttribute("role", "menuitem");
+            button.innerHTML = uiIcon(icon) + label;
+            button.disabled = action === "key" && !row.querySelector(":scope > .property");
+            button.onclick = async () => {
+                try {
+                    await writeClipboard(treeCopyText(row, getSource(), action));
+                    button.textContent = "Copied!";
+                    button.dataset.result = "success";
+                } catch {
+                    button.textContent = "Copy failed";
+                    button.dataset.result = "error";
+                }
+                setTimeout(close, 650);
+            };
+            menu.append(button);
+        }
+        const close = () => {
+            if (menu.matches(":popover-open")) menu.hidePopover();
+        };
+        const { scrollTop, scrollLeft } = pane;
+        const onScroll = () => {
+            if (pane.scrollTop !== scrollTop || pane.scrollLeft !== scrollLeft) close();
+        };
+        menu.onkeydown = e => {
+            if (e.key === "Escape" && menu.matches(":popover-open")) e.stopPropagation();
+            if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+            e.preventDefault();
+            const items = Array.from(menu.querySelectorAll("button:enabled"));
+            const next = items.indexOf(e.target) + (e.key === "ArrowUp" ? -1 : 1);
+            items[(next + items.length) % items.length].focus();
+        };
+        menu.ontoggle = e => {
+            if (e.newState === "closed") {
+                pane.removeEventListener("scroll", onScroll);
+                menu.remove();
+            }
+        };
+        document.body.append(menu);
+        menu.showPopover();
+        menu.style.left = Math.max(0, Math.min(event.clientX + 3, innerWidth - menu.offsetWidth - 6)) + "px";
+        menu.style.top = Math.max(0, Math.min(event.clientY + 3, innerHeight - menu.offsetHeight - 6)) + "px";
+        menu.firstElementChild.focus({ preventScroll: true });
+        pane.addEventListener("scroll", onScroll);
+    });
 }
 
 function initTheme() {
@@ -149,7 +247,8 @@ function setCollapsed(button, collapsed) {
     foldLines.get(row).hidden = collapsed;
 }
 
-function initTree(output) {
+function initTree(output, getSource) {
+    bindTreeCopy(output, getSource);
     const toolbar = document.getElementById('editor-toolbar');
     const tools = document.createElement('div');
     tools.className = 'fold-tools';

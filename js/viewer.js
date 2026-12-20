@@ -207,6 +207,7 @@ function showDiff(item, trigger) {
     let syncing;
     panes.forEach((pane, i) => {
         numberTree(pane, pane.querySelector(".diff-tree > .hoverable"));
+        bindTreeCopy(pane, () => i === 0 ? currentSource : JSON.stringify(item.content));
         bindTreeClicks(pane, button => {
             const index = buttons[i].indexOf(button);
             const collapse = !button.parentElement.classList.contains('collapsed');
@@ -236,12 +237,13 @@ function renderRaw(source, raw) {
     source.append(fragment);
 }
 
-let currentJSON;
+let currentJSON, currentSource;
 function load() {
     const raw = document.body.innerText;
     if (!/^\s*[\[{]/.test(raw)) return;
     try { currentJSON = JSON.parse(raw); } catch { return; }
 
+    currentSource = raw;
     injectCustomCss('css/json-core.css');
     injectCustomCss('css/json.css');
     saveHistory(currentJSON);
@@ -262,8 +264,8 @@ function load() {
 
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
-    initTree(tree)(currentJSON);
-    initCopy(() => tree.hidden ? raw : JSON.stringify(currentJSON, null, 4));
+    initTree(tree, () => raw)(currentJSON);
+    initCopy(() => tree.hidden ? raw : prettyJson(raw).text);
     initTheme();
     const parsedBtn = document.getElementById('parsed');
     const rawBtn = document.getElementById('raw');

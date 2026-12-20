@@ -10,27 +10,9 @@ const clear = document.getElementById("btn-clear");
 
 let currentJson;
 let formatting = false;
-const renderTree = initTree(output);
+const renderTree = initTree(output, () => input.value);
 const copy = initCopy(() => prettyJson(input.value).text);
 initTheme();
-
-// Re-space validated tokens so large integers, escapes and key order stay intact.
-function prettyJson(raw, caret = 0) {
-    let text = "", previous = "", depth = 0, position = 0;
-    for (const match of raw.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g)) {
-        const token = match[0];
-        const opened = previous === "{" || previous === "[";
-        const closing = token === "}" || token === "]";
-        if (closing) depth--;
-        if (previous === ":") text += " ";
-        if (previous === "," || opened !== closing) text += "\n" + "    ".repeat(depth);
-        if (match.index < caret) position = text.length + Math.min(caret - match.index, token.length);
-        text += token;
-        if (token === "{" || token === "[") depth++;
-        previous = token;
-    }
-    return { text, position };
-}
 
 function syncLines() {
     lines.scrollTop = input.scrollTop;

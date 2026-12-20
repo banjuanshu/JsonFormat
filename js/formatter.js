@@ -1,3 +1,20 @@
+// Re-space validated tokens so large integers, escapes and key order stay intact.
+function prettyJson(raw, caret = 0) {
+    let text = "", previous = "", depth = 0, position = 0;
+    for (const match of raw.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g)) {
+        const token = match[0];
+        const opened = previous === "{" || previous === "[";
+        const closing = token === "}" || token === "]";
+        if (closing) depth--;
+        if (previous === ":") text += " ";
+        if (previous === "," || opened !== closing) text += "\n" + "    ".repeat(depth);
+        if (match.index < caret) position = text.length + Math.min(caret - match.index, token.length);
+        text += token;
+        if (token === "{" || token === "[") depth++;
+        previous = token;
+    }
+    return { text, position };
+}
 
 function htmlEncode(t) {
     return t != null ? t.toString().replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;") : '';
