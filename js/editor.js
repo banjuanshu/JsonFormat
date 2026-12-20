@@ -71,7 +71,7 @@ function autoFormat(raw, event, wasValid) {
     }
 }
 
-function update(event) {
+function update(event, fromLink = false) {
     if (formatting) return;
     const raw = input.value;
     const wasValid = currentJson !== undefined;
@@ -88,7 +88,8 @@ function update(event) {
 
     const valid = currentJson !== undefined;
     try {
-        renderTree(currentJson, blank);
+        renderTree(currentJson, blank || fromLink);
+        if (valid && fromLink) input.value = prettyJson(raw).text;
         if (valid && event) autoFormat(raw, event, wasValid);
     } catch (error) {
         if (!(error instanceof RangeError)) throw error;
@@ -152,4 +153,19 @@ document.addEventListener("keydown", event => {
     }
 });
 
-update();
+function loadFromHash() {
+    const json = new URLSearchParams(location.hash.slice(1)).get("json");
+    if (json === null) return update();
+    input.value = json;
+    update(null, true);
+    input.setSelectionRange(0, 0);
+    input.scrollTo(0, 0);
+    output.scrollTo(0, 0);
+}
+
+if (location.protocol === "https:" || location.protocol === "http:") {
+    window.addEventListener("hashchange", loadFromHash);
+    loadFromHash();
+} else {
+    update();
+}

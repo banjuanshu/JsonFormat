@@ -2,6 +2,17 @@
 
 站点为 `json.001024.com`。根路径和 `/editor.html` 复用扩展的编辑器。浏览器在本地解析 JSON，站点只提供静态资源，主题偏好保存在当前站点的 localStorage 中。
 
+## 通过链接打开 JSON
+
+将 JSON 字符串用 `encodeURIComponent` 编码一次，放在 `#json=` 后面。[打开示例](https://json.001024.com/#json=%7B%22ok%22%3Atrue%7D)
+
+```js
+const json = JSON.stringify({ name: "示例", items: [1, 2] });
+const url = "https://json.001024.com/#json=" + encodeURIComponent(json);
+```
+
+已有 JSON 字符串时直接编码即可。打开链接或切换片段会自动格式化并展示树形视图，解析失败时保留原文。页面只读取 URL 片段，浏览器不会把片段随 HTTP 请求发送。请勿使用 `?json=`，查询参数会随请求发送。完整链接可能保存在浏览器历史中，避免放入敏感数据。
+
 ## 自动发布
 
 私有仓库 [xxx/JsonFormat](https://git.banjuanshu.com/xxx/JsonFormat) 使用 Gitea Actions。提交更改后执行以下命令。
