@@ -1,8 +1,9 @@
 // Re-space validated tokens so large integers, escapes and key order stay intact.
-function prettyJson(raw, caret = 0) {
+function prettyJson(raw, caret = 0, keepEscapes = true) {
     let text = "", previous = "", depth = 0, position = 0;
     for (const match of raw.matchAll(/"(?:\\.|[^"\\])*"|[{}\[\],:]|[^\s{}\[\],:"]+/g)) {
-        const token = match[0];
+        let token = match[0];
+        if (!keepEscapes && token.includes("\\")) token = JSON.stringify(JSON.parse(token));
         const opened = previous === "{" || previous === "[";
         const closing = token === "}" || token === "]";
         if (closing) depth--;
@@ -24,17 +25,17 @@ function decorateWithSpan(value, className) {
     return '<span class="' + className + '">' + htmlEncode(value) + '</span>';
 }
 
-function valueToHTML(value) {
+function valueToHTML(value, literal) {
     var valueType = typeof value, output = "";
     if (value == null)
         output += decorateWithSpan("null", "type-null");
     else if (valueType == "number")
         output += decorateWithSpan(value, "type-number");
     else if (valueType == "string")
-        if (/^(http|https):\/\/[^\s]+$/.test(value))
-            output += decorateWithSpan('"', "type-string") + '<a href="' + htmlEncode(value) + '" target="_blank" rel="noopener noreferrer">' + htmlEncode(value) + '</a>' + decorateWithSpan('"', "type-string");
+        if (/^https?:\/\/[^\s]+$/i.test(value))
+            output += decorateWithSpan('"', "type-string") + '<a href="' + htmlEncode(value) + '" target="_blank" rel="noopener noreferrer">' + htmlEncode((literal ?? JSON.stringify(value)).slice(1, -1)) + '</a>' + decorateWithSpan('"', "type-string");
         else
-            output += decorateWithSpan(JSON.stringify(value), "type-string");
+            output += decorateWithSpan(literal ?? JSON.stringify(value), "type-string");
     else if (valueType == "boolean")
         output += decorateWithSpan(value, "type-boolean");
     else if (typeof value === 'object') {
@@ -44,43 +45,24 @@ function valueToHTML(value) {
     return output;
 }
 
-// --- Standard Viewer ---
-
-function standardArrayToHTML(json) {
-    var i, length, output = '<div class="collapser"></div>[<span class="ellipsis"></span><ul class="array collapsible">', hasContents = false;
-    for (i = 0, length = json.length; i < length; i++) {
-        hasContents = true;
-        output += '<li><div class="hoverable">' + standardValueToHTML(json[i]) + (i < length - 1 ? ',' : '') + '</div></li>';
+function jsonToHTML(json, keepEscapes) {
+    function render(value) {
+        if (JSON.isRawJSON?.(value)) return decorateWithSpan(value.rawJSON, "type-number");
+        if (keepEscapes && typeof value === "string") {
+            return valueToHTML(JSON.parse(value), value);
+        }
+        if (!isCollection(value)) return valueToHTML(value);
+        const array = Array.isArray(value);
+        const keys = Object.keys(value);
+        if (!keys.length) return array ? "[ ]" : "{ }";
+        let html = '<div class="collapser"></div>' + (array ? "[" : "{") +
+            '<span class="ellipsis"></span><ul class="' + (array ? "array" : "obj") + ' collapsible">';
+        keys.forEach((key, i) => {
+            html += '<li><div class="hoverable">';
+            if (!array) html += decorateWithSpan(keepEscapes ? key : JSON.stringify(key), "property") + ": ";
+            html += render(value[key]) + (i < keys.length - 1 ? "," : "") + "</div></li>";
+        });
+        return html + "</ul>" + (array ? "]" : "}");
     }
-    output += '</ul>]';
-    if (!hasContents) output = "[ ]";
-    return output;
-}
-
-function standardObjectToHTML(json) {
-    var i, key, length, keys = Object.keys(json), output = '<div class="collapser"></div>{<span class="ellipsis"></span><ul class="obj collapsible">', hasContents = false;
-    for (i = 0, length = keys.length; i < length; i++) {
-        key = keys[i];
-        hasContents = true;
-        output += '<li><div class="hoverable">' + decorateWithSpan(JSON.stringify(key), "property") + ': ' + standardValueToHTML(json[key]) + (i < length - 1 ? ',' : '') + '</div></li>';
-    }
-    output += '</ul>}';
-    if (!hasContents) output = "{ }";
-    return output;
-}
-
-function standardValueToHTML(value) {
-    var valueType = typeof value;
-    if (value == null) return decorateWithSpan("null", "type-null");
-    if (Array.isArray(value)) return standardArrayToHTML(value);
-    if (valueType == "object") return standardObjectToHTML(value);
-    return valueToHTML(value);
-}
-
-function jsonToHTML(json, fnName) {
-    var output = '';
-    if (fnName) output += '<div class="callback-function">' + fnName + '(</div>';
-    output += '<div id="json">' + standardValueToHTML(json) + '</div>';
-    if (fnName) output += '<div class="callback-function">)</div>';
-    return output;
+    return '<div id="json">' + render(json) + "</div>";
 }

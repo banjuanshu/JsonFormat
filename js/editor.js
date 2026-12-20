@@ -10,8 +10,7 @@ const clear = document.getElementById("btn-clear");
 
 let currentJson;
 let formatting = false;
-const renderTree = initTree(output, () => input.value);
-const copy = initCopy(() => prettyJson(input.value).text);
+const renderOutput = initOutput(output, () => input.value);
 initTheme();
 
 function syncLines() {
@@ -62,7 +61,7 @@ function update(event, fromLink = false) {
     const blank = !raw.trim();
     if (!blank) {
         try {
-            currentJson = JSON.parse(raw);
+            currentJson = parseForOutput(raw);
         } catch (error) {
             errorMsg.textContent = error.message;
         }
@@ -70,7 +69,7 @@ function update(event, fromLink = false) {
 
     const valid = currentJson !== undefined;
     try {
-        renderTree(currentJson, blank || fromLink);
+        renderOutput(currentJson, blank || fromLink);
         if (valid && fromLink) input.value = prettyJson(raw).text;
         if (valid && event) autoFormat(raw, event, wasValid);
     } catch (error) {
@@ -88,9 +87,7 @@ function update(event, fromLink = false) {
     validation.textContent = blank ? "Waiting for input" : valid ? "Valid JSON" : "Invalid JSON";
     input.setAttribute("aria-invalid", String(!blank && !valid));
     clear.disabled = !raw;
-    copy.disabled = format.disabled = !valid;
-    copy.removeAttribute("data-result");
-    copy.querySelector("span").textContent = "Copy JSON";
+    format.disabled = !valid;
 }
 
 function setInput(value) {

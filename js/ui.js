@@ -52,43 +52,45 @@ function initCopy(getCopyText) {
         }
         timer = setTimeout(() => {
             copy.removeAttribute('data-result');
-            label.textContent = 'Copy JSON';
+            label.textContent = copy.title;
         }, 1500);
     };
     return copy;
 }
 
-function treeCopyText(row, source, action) {
-    if (action === "all") return prettyJson(source).text;
+function treeCopyText(row, source, action, keep) {
+    if (action === "all") return prettyJson(source, 0, keep).text;
     const path = [];
     while (row.parentElement.matches("li")) {
         const item = row.parentElement;
         const key = row.querySelector(":scope > .property");
-        path.unshift(key ? JSON.parse(key.textContent) : Array.prototype.indexOf.call(item.parentElement.children, item));
+        const index = () => Array.prototype.indexOf.call(item.parentElement.children, item);
+        path.unshift(key ? (keep ? key.textContent : JSON.parse(key.textContent)) : index());
         row = item.parentElement.parentElement;
     }
     const name = path.at(-1);
-    if (action === "key") return name;
-    // Read the source, including folded children, without rounding long numeric IDs.
-    const root = JSON.parse(source, (_, value, context) =>
-        typeof value === "number" && context?.source && JSON.rawJSON ? JSON.rawJSON(context.source) : value);
+    if (action === "key") return keep ? name.slice(1, -1) : name;
+    const root = parseForOutput(source, keep);
     const value = path.reduce((parent, key) => parent[key], root);
-    if (action === "value" && typeof value === "string") return value;
+    if (action === "value" && typeof value === "string") return keep ? value.slice(1, -1) : value;
     const node = action === "node" && typeof name === "string" ? { [name]: value } : value;
-    return JSON.stringify(node, null, 4);
+    const json = JSON.stringify(node, null, 4);
+    return keep ? json.replace(/"(?:\\.|[^"\\])*"/g, token => JSON.parse(token)) : json;
 }
 
 function bindTreeCopy(pane, getSource) {
     pane.addEventListener("contextmenu", event => {
-        const row = event.target.closest("#json, .hoverable");
+        const row = event.target.closest("#json, .hoverable, .converted");
+        const converted = row?.classList.contains("converted");
+        if (converted && !window.getSelection().isCollapsed) return;
         if (!row || event.shiftKey || row.closest(".diff-gap")) return;
         event.preventDefault();
         const menu = document.createElement("div");
         menu.className = "tree-copy-menu";
         menu.popover = "auto";
         menu.setAttribute("role", "menu");
-        menu.setAttribute("aria-label", "Copy JSON");
-        for (const [action, icon, label] of [
+        menu.setAttribute("aria-label", converted ? "Copy " + row.dataset.format : "Copy JSON");
+        for (const [action, icon, label] of converted ? [["all", "copy", "Copy " + row.dataset.format]] : [
             ["value", "copy", "Copy value"], ["key", "key", "Copy key"],
             ["node", "tree", "Copy node JSON"], ["all", "file", "Copy all JSON"]
         ]) {
@@ -99,7 +101,7 @@ function bindTreeCopy(pane, getSource) {
             button.disabled = action === "key" && !row.querySelector(":scope > .property");
             button.onclick = async () => {
                 try {
-                    await writeClipboard(treeCopyText(row, getSource(), action));
+                    await writeClipboard(converted ? row.textContent : treeCopyText(row, getSource(), action, pane.classList.contains("keep-escapes")));
                     button.textContent = "Copied!";
                     button.dataset.result = "success";
                 } catch {
@@ -197,6 +199,7 @@ function foldButtonForClick(event) {
 }
 
 function bindTreeClicks(pane, toggle) {
+    bindImagePreview(pane);
     pane.addEventListener("dblclick", event => {
         if (!event.target.matches(".type-string, .property")) return;
         const text = event.target.firstChild;
@@ -302,7 +305,7 @@ function initTree(output, getSource) {
         output.replaceChildren();
         expand.disabled = collapse.disabled = level.disabled = true;
         if (value === undefined) return;
-        output.innerHTML = jsonToHTML(value, "");
+        output.innerHTML = jsonToHTML(value, output.classList.contains("keep-escapes"));
         numberTree(output, output.firstElementChild);
         let maxDepth = 0;
         for (const icon of output.querySelectorAll(".collapser")) {
@@ -340,4 +343,119 @@ function initTree(output, getSource) {
         applyFolds();
         expand.disabled = collapse.disabled = level.disabled = nodes.length === 0;
     };
+}
+
+function initOutput(pane, getSource) {
+    const toolbar = document.getElementById("editor-toolbar");
+    const controls = document.createElement("div");
+    controls.className = "output-controls";
+    controls.innerHTML =
+        '<select id="output-format" aria-label="Output format" title="Output format">' +
+        '<option>JSON</option><option>XML</option><option>YAML</option><option>TOML</option></select>' +
+        '<label title="Keep original JSON escapes"><input id="keep-escapes" aria-label="Keep escapes" type="checkbox" autocomplete="off">' +
+        '<span>Keep escapes</span></label>';
+    toolbar.prepend(controls);
+    const selector = controls.querySelector("select");
+    const keep = controls.querySelector("input");
+    const renderTree = initTree(pane, getSource);
+    const modes = toolbar.querySelector(".view-modes");
+    if (modes) toolbar.prepend(modes);
+    const folds = toolbar.querySelector(".fold-tools");
+    const notice = document.createElement("div");
+    notice.className = "output-notice";
+    notice.setAttribute("role", "status");
+    pane.before(notice);
+    let value, converted;
+    const copy = initCopy(() => {
+        if (pane.hidden) return getSource();
+        return converted ?? prettyJson(getSource(), 0, keep.checked).text;
+    });
+
+    function render(next, reset = false) {
+        hideImagePreview();
+        value = next;
+        const format = selector.value;
+        const json = format === "JSON";
+        keep.disabled = !json || pane.hidden;
+        folds.inert = keep.disabled;
+        pane.classList.toggle("keep-escapes", keep.checked);
+        copy.title = "Copy " + (pane.hidden ? "JSON" : format);
+        copy.querySelector("span").textContent = copy.title;
+        copy.removeAttribute("data-result");
+        copy.disabled = value === undefined;
+        notice.textContent = "";
+        converted = undefined;
+        if (pane.hidden) return;
+        if (json || value === undefined) {
+            renderTree(value !== undefined && keep.checked ? parseForOutput(getSource(), true) : value, reset);
+            return;
+        }
+        renderTree(undefined, reset);
+        try {
+            const result = convertJson(value, format);
+            converted = result.text;
+            notice.textContent = result.notice || "";
+            const code = document.createElement("pre");
+            code.className = "converted";
+            code.dataset.format = format;
+            code.textContent = converted;
+            const lines = document.createElement("div");
+            lines.className = "line-numbers";
+            lines.setAttribute("aria-hidden", "true");
+            const count = converted.split("\n").length;
+            lines.style.setProperty("--digits", String(count).length);
+            lines.textContent = Array.from({ length: count }, (_, i) => i + 1).join("\n");
+            pane.append(code, lines);
+        } catch (error) {
+            copy.disabled = true;
+            notice.textContent = error.message;
+        }
+    }
+    controls.onchange = () => {
+        if (pane.hidden) document.getElementById("parsed").click();
+        else render(value);
+        pane.scrollTo(0, 0);
+    };
+    return render;
+}
+
+let hideImagePreview = () => {};
+function bindImagePreview(pane) {
+    pane.addEventListener("mouseover", event => {
+        const link = event.target.closest("a");
+        if (!link || !/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(link.pathname)) return;
+        hideImagePreview();
+        hideImagePreview = close;
+        const preview = document.createElement("div");
+        preview.className = "image-preview";
+        preview.textContent = "Loading image…";
+        const image = new Image();
+        image.referrerPolicy = "no-referrer";
+        image.alt = "Image preview";
+        function position() {
+            const rect = link.getBoundingClientRect();
+            preview.style.left = Math.max(6, Math.min(event.clientX, innerWidth - preview.offsetWidth - 8)) + "px";
+            preview.style.top = (rect.bottom + 10 + preview.offsetHeight <= innerHeight
+                ? rect.bottom + 10 : Math.max(6, rect.top - preview.offsetHeight - 10)) + "px";
+        }
+        const timer = setTimeout(() => {
+            if (!link.isConnected || !link.matches(":hover")) return;
+            document.body.append(preview);
+            position();
+            image.onload = () => { preview.replaceChildren(image); position(); };
+            image.onerror = () => { preview.textContent = "Image unavailable"; position(); };
+            image.src = link.href;
+        }, 250);
+        function close() {
+            clearTimeout(timer);
+            preview.remove();
+            hideImagePreview = () => {};
+            link.removeEventListener("mouseleave", close);
+            link.removeEventListener("mousedown", close);
+            pane.removeEventListener("scroll", close);
+        }
+        link.addEventListener("mousedown", close);
+        link.addEventListener("mouseleave", close);
+        pane.addEventListener("scroll", close, { once: true });
+    });
 }

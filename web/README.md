@@ -2,6 +2,12 @@
 
 站点为 `json.001024.com`。根路径和 `/editor.html` 复用扩展的编辑器。浏览器在本地解析 JSON，站点只提供静态资源，主题偏好保存在当前站点的 localStorage 中。
 
+## 输出与预览
+
+右侧可切换 JSON、XML、YAML 和 TOML，复制按钮会复制当前输出。JSON 默认解码转义，勾选 **Keep escapes** 后保留原始写法。XML 使用 `root` 根元素和 `item` 数组元素。TOML 用 `root` 包装顶层数组或标量，遇到 `null` 会转为字符串并提示。
+
+在格式化 JSON 中悬停图片链接 250 毫秒后，浏览器向图片地址发起请求，不发送来源页地址。仅匹配 URL 路径以 `.avif`、`.bmp`、`.gif`、`.ico`、`.jpg`、`.jpeg`、`.png`、`.svg` 或 `.webp` 结尾的 HTTP(S) 链接。
+
 ## 通过链接打开 JSON
 
 将 JSON 字符串用 `encodeURIComponent` 编码一次，放在 `#json=` 后面。[打开示例](https://json.001024.com/#json=%7B%22ok%22%3Atrue%7D)
@@ -42,7 +48,7 @@ curl -fsS http://127.0.0.1:8091/health >/dev/null
 ```bash
 set -o pipefail
 COPYFILE_DISABLE=1 tar -cf - editor.html css/editor.css css/json-core.css \
-    js/editor.js js/ui.js js/formatter.js img/json48.png \
+    js/editor.js js/ui.js js/formatter.js js/convert.js img/json48.png \
     web/Dockerfile web/Dockerfile.dockerignore web/deploy.sh web/nginx.conf |
   ssh "$JSON_HOST" 'cd /opt/json-editor && tar -xf - && bash web/deploy.sh'
 ```

@@ -3,7 +3,7 @@ FROM nginx@sha256:ca871a86d45a3ec6864dc45f014b11fe626145569ef0e74deaffc95a3b15b4
 COPY web/nginx.conf /etc/nginx/nginx.conf
 COPY editor.html /srv/editor/
 COPY css/json-core.css css/editor.css /srv/editor/css/
-COPY js/formatter.js js/ui.js js/editor.js /srv/editor/js/
+COPY js/formatter.js js/convert.js js/ui.js js/editor.js /srv/editor/js/
 COPY img/json48.png /srv/editor/img/
 
 USER nginx

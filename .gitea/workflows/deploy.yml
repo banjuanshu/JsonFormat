@@ -10,6 +10,7 @@ on:
       - js/editor.js
       - js/ui.js
       - js/formatter.js
+      - js/convert.js
       - img/json48.png
       - web/Dockerfile
       - web/Dockerfile.dockerignore

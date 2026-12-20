@@ -70,6 +70,47 @@ body:has(> .workspace) { display: flex; flex-direction: column; height: 100dvh; 
     user-select: none;
 }
 .fold-tools { gap: 2px; padding-right: 12px; margin-right: 6px; border-right: 1px solid var(--border-color); }
+.fold-tools[inert] { opacity: .55; }
+.output-controls { display: flex; align-items: center; gap: 10px; margin-right: auto; }
+.output-controls select { margin: 0; color: var(--accent); font-weight: 600; }
+.output-controls label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    cursor: pointer;
+}
+.output-controls input { margin: 0; accent-color: var(--accent); cursor: inherit; }
+.output-controls label:has(:disabled) { opacity: .6; cursor: default; }
+.output-notice:empty { display: none; }
+.output-notice {
+    padding: 8px 14px;
+    background: var(--diff-changed);
+    color: var(--warning);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+.converted { flex: 1 0 auto; margin: 16px 20px; font: inherit; white-space: pre; }
+.image-preview {
+    position: fixed;
+    z-index: 2147483647;
+    pointer-events: none;
+    padding: 6px;
+    background: var(--bg-color);
+    color: var(--muted);
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    box-shadow: 0 6px 24px #112b5630;
+    font: 12px system-ui, sans-serif;
+}
+.image-preview img {
+    display: block;
+    max-width: min(340px, 80vw);
+    max-height: min(260px, 45vh);
+    border-radius: 4px;
+}
 h2 { margin: 0 auto 0 0; gap: 9px; font-size: 15px; font-weight: 630; white-space: nowrap; }
 svg {
     width: 17px;
@@ -147,8 +188,8 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
 }
 .tree-copy-menu svg { width: 15px; height: 15px; color: var(--muted); }
 .tree-copy-menu button:focus-visible { outline: none; color: var(--accent); background: var(--tint); }
-.tree-copy-menu button:last-child { position: relative; margin-top: 7px; }
-.tree-copy-menu button:last-child::before {
+.tree-copy-menu button:last-child:not(:only-child) { position: relative; margin-top: 7px; }
+.tree-copy-menu button:last-child:not(:only-child)::before {
     content: "";
     position: absolute;
     inset: -4px 6px auto;
@@ -244,14 +285,14 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
 .ellipsis:hover::after { text-decoration: underline; }
 
 #output-wrapper, #json-container, #input-pane { container-type: inline-size; }
-@container (max-width: 620px) {
+@container (max-width: 690px) {
     .fold-tools button span { display: none; }
     .fold-tools { margin-right: 1px; padding-right: 7px; }
     .toolbar { padding-inline: 10px; gap: 3px; }
     .toolbar button { padding-inline: 7px; }
     select { margin-left: 2px; }
 }
-@container (max-width: 410px) {
+@container (max-width: 495px) {
     #btn-copy { min-width: 33px; margin-left: 0; }
     #btn-copy span { position: absolute; width: 1px; height: 1px; overflow: hidden; }
     h2 { font-size: 14px; gap: 6px; }
@@ -261,11 +302,18 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
     .workspace { gap: 8px; padding: 8px; }
     .toolbar { min-height: 46px; padding: 6px 9px 6px 12px; gap: 2px; }
     .toolbar button { padding: 0 7px; }
+    .converted { margin: 12px 14px 16px; }
     #json, .diff-tree { margin: 12px 14px 16px 28px; }
     .line-numbers { padding-block: 12px 16px; }
     .line-numbers, #raw-json { --gutter-width: max(34px, calc(var(--digits) * 8px + 12px)); }
     .line-numbers, #raw-json > span::before { padding-right: 6px; }
     .tree-pane ul { padding-left: 23px; }
+}
+@container (max-width: 410px) {
+    .output-controls { gap: 6px; }
+    .output-controls select { padding-inline: 3px; font-size: 12px; }
+    .output-controls label span { font-size: 0; }
+    .output-controls label span::after { content: "Esc"; font-size: 12px; }
 }
 @container (max-width: 345px) {
     .toolbar h2 svg { display: none; }

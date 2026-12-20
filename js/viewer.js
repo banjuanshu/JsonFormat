@@ -178,7 +178,7 @@ function showDiff(item, trigger) {
     const comparison = document.createElement('div');
     comparison.id = 'diff-view';
     comparison.className = 'workspace';
-    const diff = buildDiffTree(currentJSON, item.content);
+    const diff = buildDiffTree(JSON.parse(currentSource), item.content);
     function column(side, title, url) {
         const actions = side === 'left'
             ? '<div class="legend"><span class="diff-added">+ Added</span><span class="diff-removed">− Removed</span><span class="diff-changed">~ Changed</span></div>'
@@ -198,6 +198,7 @@ function showDiff(item, trigger) {
     document.addEventListener('keydown', onEscape);
     close.onclick = () => {
         document.removeEventListener('keydown', onEscape);
+        hideImagePreview();
         comparison.remove();
         main.hidden = false;
         trigger.focus({preventScroll: true});
@@ -237,11 +238,12 @@ function renderRaw(source, raw) {
     source.append(fragment);
 }
 
-let currentJSON, currentSource;
+let currentSource;
 function load() {
     const raw = document.body.innerText;
     if (!/^\s*[\[{]/.test(raw)) return;
-    try { currentJSON = JSON.parse(raw); } catch { return; }
+    let currentJSON;
+    try { currentJSON = parseForOutput(raw); } catch { return; }
 
     currentSource = raw;
     injectCustomCss('css/json-core.css');
@@ -264,22 +266,21 @@ function load() {
 
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
-    initTree(tree, () => raw)(currentJSON);
-    initCopy(() => tree.hidden ? raw : prettyJson(raw).text);
+    const renderOutput = initOutput(tree, () => raw);
     initTheme();
     const parsedBtn = document.getElementById('parsed');
     const rawBtn = document.getElementById('raw');
-    const foldTools = document.querySelector('#editor-toolbar .fold-tools');
     function switchView(isRaw) {
         if (isRaw && !source.firstChild) renderRaw(source, raw);
         source.hidden = !isRaw;
         tree.hidden = isRaw;
         parsedBtn.setAttribute('aria-pressed', String(!isRaw));
         rawBtn.setAttribute('aria-pressed', String(isRaw));
-        foldTools.inert = isRaw;
+        renderOutput(currentJSON);
     }
     parsedBtn.onclick = () => switchView(false);
     rawBtn.onclick = () => switchView(true);
+    switchView(false);
     initHistory();
 }
 
