@@ -4,6 +4,7 @@ function uiIcon(name) {
         moon: 'M20.9 13A9 9 0 0 1 11 3.1 9 9 0 1 0 20.9 13Z',
         sun: 'M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
         copy: 'M11 9h8q2 0 2 2v8q0 2-2 2h-8q-2 0-2-2v-8q0-2 2-2M15 6V5q0-2-2-2H5Q3 3 3 5v8q0 2 2 2h1',
+        download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
         key: 'M10 14a5 5 0 1 1 2 2l-5 5H3v-4zM17 7h.01',
         expand: 'm6 9 6-6 6 6M6 15l6 6 6-6',
         collapse: 'm6 3 6 6 6-6M6 21l6-6 6 6',
@@ -199,7 +200,7 @@ function foldButtonForClick(event) {
 }
 
 function bindTreeClicks(pane, toggle) {
-    bindImagePreview(pane);
+    bindMediaPreview(pane);
     pane.addEventListener("dblclick", event => {
         if (!event.target.matches(".type-string, .property")) return;
         const text = event.target.firstChild;
@@ -372,7 +373,7 @@ function initOutput(pane, getSource) {
     });
 
     function render(next, reset = false) {
-        hideImagePreview();
+        hideMediaPreview();
         value = next;
         const format = selector.value;
         const json = format === "JSON";
@@ -427,6 +428,82 @@ function imageSize(bytes) {
     return (bytes / (1024 ** power)).toFixed(2) + " " + unit + " (" + bytes.toLocaleString() + " B)";
 }
 
+function imageActions(image, filename, position) {
+    const actions = document.createElement("div");
+    actions.className = "image-actions";
+    const status = document.createElement("span");
+    status.setAttribute("role", "status");
+    let original;
+    function getOriginal() {
+        // Only a user action may need another GET. Share it between copy and download.
+        return original ??= fetch(image.src, { referrerPolicy: "no-referrer" }).then(response => {
+            const type = response.headers.get("Content-Type");
+            if (!response.ok || (type && !/^(image\/|application\/octet-stream\b)/i.test(type))) {
+                throw new Error("Image unavailable");
+            }
+            return response.blob();
+        }).catch(error => {
+            original = null;
+            throw error;
+        });
+    }
+    async function png() {
+        let source = image;
+        let url;
+        try {
+            // A cross-origin <img> taints a canvas. Decode a readable copy when permitted.
+            if (new URL(image.src).origin !== location.origin) {
+                const blob = await getOriginal();
+                if (blob.type === "image/png") return blob;
+                source = new Image();
+                source.src = url = URL.createObjectURL(blob);
+                await source.decode();
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = source.naturalWidth;
+            canvas.height = source.naturalHeight;
+            canvas.getContext("2d").drawImage(source, 0, 0);
+            return await new Promise((resolve, reject) => {
+                canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG encoding failed")));
+            });
+        } finally {
+            if (url) URL.revokeObjectURL(url);
+        }
+    }
+    function action(icon, label, run, success, fallback) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.innerHTML = uiIcon(icon) + label;
+        button.onclick = async () => {
+            button.disabled = true;
+            status.textContent = "";
+            try {
+                await run();
+                status.textContent = success;
+            } catch {
+                status.textContent = "Right-click the image and choose “" + fallback + "”.";
+            } finally {
+                button.disabled = false;
+                if (actions.isConnected) position();
+            }
+        };
+        actions.append(button);
+    }
+    action("copy", "Copy image", () => navigator.clipboard.write([
+        new ClipboardItem({ "image/png": png() })
+    ]), "Copied!", "Copy image");
+    action("download", "Download", async () => {
+        const blob = await getOriginal();
+        const anchor = document.createElement("a");
+        anchor.download = filename.replace(/[\\/]/g, "_");
+        anchor.href = URL.createObjectURL(blob);
+        anchor.click();
+        setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+    }, "Download started", "Save image as…");
+    actions.append(status);
+    return actions;
+}
+
 async function showImageDetails(preview, image, link, signal, position) {
     const width = image.naturalWidth, height = image.naturalHeight;
     let filename = link.pathname.split("/").pop();
@@ -456,7 +533,7 @@ async function showImageDetails(preview, image, link, signal, position) {
         field("Ratio", width / gcd + ":" + height / gcd + " · " + (width * height).toLocaleString() + " pixels");
     }
     field("Source", link.host);
-    preview.replaceChildren(image, title, details);
+    preview.replaceChildren(image, title, details, imageActions(image, filename, position));
     position();
     if (bytes && mime) return;
 
@@ -476,47 +553,79 @@ async function showImageDetails(preview, image, link, signal, position) {
     } catch { /* A blocked or unsupported HEAD request must not interrupt the preview. */ }
 }
 
-let hideImagePreview = () => {};
-function bindImagePreview(pane) {
+let hideMediaPreview = () => {};
+let previewLink;
+function bindMediaPreview(pane) {
     pane.addEventListener("mouseover", event => {
         const link = event.target.closest("a");
-        if (!link || !/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(link.pathname)) return;
-        hideImagePreview();
-        hideImagePreview = close;
+        if (!link || link === previewLink || !/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp|mp4)$/i.test(link.pathname)) return;
+        hideMediaPreview();
+        previewLink = link;
+        hideMediaPreview = close;
         const preview = document.createElement("div");
         preview.className = "image-preview";
-        preview.textContent = "Loading image…";
-        const image = new Image();
         const request = new AbortController();
-        image.referrerPolicy = "no-referrer";
-        image.alt = "Image preview";
+        const { signal } = request;
+        const video = /\.mp4$/i.test(link.pathname);
+        const media = video ? document.createElement("video") : new Image();
+        let leaveTimer;
         function position() {
             const rect = link.getBoundingClientRect();
-            preview.style.left = Math.max(6, Math.min(event.clientX, innerWidth - preview.offsetWidth - 8)) + "px";
+            preview.style.left = Math.max(6, Math.min(event.clientX - 24, innerWidth - preview.offsetWidth - 8)) + "px";
             const height = preview.offsetHeight;
-            const top = rect.bottom + 10 + height <= innerHeight - 6 ? rect.bottom + 10 : rect.top - height - 10;
+            const top = rect.bottom + height <= innerHeight - 6 ? rect.bottom : rect.top - height;
             preview.style.top = Math.max(6, Math.min(top, innerHeight - height - 6)) + "px";
         }
         const timer = setTimeout(() => {
-            if (!link.isConnected || !link.matches(":hover")) return;
+            if (!link.isConnected || !link.matches(":hover")) return close();
             document.body.append(preview);
+            if (video) {
+                media.controls = true;
+                media.muted = true;
+                media.autoplay = true;
+                media.playsInline = true;
+                media.onloadedmetadata = position;
+                preview.append(media);
+            } else {
+                preview.textContent = "Loading image…";
+                media.referrerPolicy = "no-referrer";
+                media.alt = "Image preview";
+                media.onload = () => showImageDetails(preview, media, link, signal, position);
+            }
             position();
-            image.onload = () => showImageDetails(preview, image, link, request.signal, position);
-            image.onerror = () => { preview.textContent = "Image unavailable"; position(); };
-            image.src = link.href;
+            media.onerror = () => {
+                preview.textContent = video ? "Video unavailable" : "Image unavailable";
+                position();
+            };
+            media.src = link.href;
         }, 250);
         function close() {
             clearTimeout(timer);
-            image.onload = image.onerror = null;
+            clearTimeout(leaveTimer);
             request.abort();
+            media.onload = media.onloadedmetadata = media.onerror = null;
+            if (video && media.hasAttribute("src")) {
+                media.pause();
+                media.removeAttribute("src");
+                media.load();
+            }
             preview.remove();
-            hideImagePreview = () => {};
-            link.removeEventListener("mouseleave", close);
-            link.removeEventListener("mousedown", close);
-            pane.removeEventListener("scroll", close);
+            previewLink = null;
+            hideMediaPreview = () => {};
         }
-        link.addEventListener("mousedown", close);
-        link.addEventListener("mouseleave", close);
-        pane.addEventListener("scroll", close, { once: true });
+        // Allow the pointer to travel between the link and preview in either direction.
+        for (const element of [link, preview]) {
+            element.addEventListener("mouseenter", () => clearTimeout(leaveTimer), { signal });
+            element.addEventListener("mouseleave", () => {
+                if (!preview.isConnected) return close();
+                leaveTimer = setTimeout(close, 250);
+            }, { signal });
+        }
+        link.addEventListener("mousedown", close, { signal });
+        pane.addEventListener("scroll", close, { signal });
+        document.addEventListener("visibilitychange", close, { signal });
+        document.addEventListener("keydown", e => {
+            if (e.key === "Escape" && !document.fullscreenElement) close();
+        }, { signal });
     });
 }

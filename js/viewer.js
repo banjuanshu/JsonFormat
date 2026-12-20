@@ -198,7 +198,7 @@ function showDiff(item, trigger) {
     document.addEventListener('keydown', onEscape);
     close.onclick = () => {
         document.removeEventListener('keydown', onEscape);
-        hideImagePreview();
+        hideMediaPreview();
         comparison.remove();
         main.hidden = false;
         trigger.focus({preventScroll: true});
@@ -246,6 +246,11 @@ function load() {
     try { currentJSON = parseForOutput(raw); } catch { return; }
 
     currentSource = raw;
+    // Video elements have no per-element referrerPolicy.
+    const referrer = document.createElement("meta");
+    referrer.name = "referrer";
+    referrer.content = "no-referrer";
+    document.head.append(referrer);
     injectCustomCss('css/json-core.css');
     injectCustomCss('css/json.css');
     saveHistory(currentJSON);
