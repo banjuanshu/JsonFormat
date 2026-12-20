@@ -25,6 +25,15 @@ function decorateWithSpan(value, className) {
     return '<span class="' + className + '">' + htmlEncode(value) + '</span>';
 }
 
+function colorSwatch(value) {
+    const color = value.trim();
+    // Only preview complete, standalone colors, never CSS variables or inherited values.
+    if (!/^(?:#[\da-f]{3,8}|[a-z]{3,20}|(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color)\([^()]+\))$/i.test(color) ||
+        /^(?:currentcolor|inherit|initial|revert|unset)$/i.test(color) || !CSS.supports("color", color)) return "";
+    return '<svg class="color-swatch" aria-hidden="true"><rect width="100%" height="100%" fill="' +
+        htmlEncode(color) + '"/></svg>';
+}
+
 function valueToHTML(value, literal) {
     var valueType = typeof value, output = "";
     if (value == null)
@@ -35,7 +44,7 @@ function valueToHTML(value, literal) {
         if (/^https?:\/\/[^\s]+$/i.test(value))
             output += decorateWithSpan('"', "type-string") + '<a href="' + htmlEncode(value) + '" target="_blank" rel="noopener noreferrer">' + htmlEncode((literal ?? JSON.stringify(value)).slice(1, -1)) + '</a>' + decorateWithSpan('"', "type-string");
         else
-            output += decorateWithSpan(literal ?? JSON.stringify(value), "type-string");
+            output += colorSwatch(value) + decorateWithSpan(literal ?? JSON.stringify(value), "type-string");
     else if (valueType == "boolean")
         output += decorateWithSpan(value, "type-boolean");
     else if (typeof value === 'object') {

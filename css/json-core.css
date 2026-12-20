@@ -336,6 +336,17 @@ button:enabled:hover, select:enabled:hover { color: var(--accent); background: v
 .type-boolean { color: var(--syntax-bool); }
 .type-number { color: var(--syntax-num); }
 .type-string { color: var(--syntax-str); }
+.color-swatch {
+    width: 14px;
+    height: 14px;
+    margin-right: 6px;
+    vertical-align: -2px;
+    border-radius: 3px;
+    outline: 1px solid var(--guide);
+    background: repeating-conic-gradient(#cbd5e1 0 25%, white 0 50%) 0 0 / 8px 8px;
+    stroke: none;
+    user-select: none;
+}
 .collapser {
     position: absolute;
     top: 0;
