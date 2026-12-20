@@ -150,6 +150,10 @@ function initHistory() {
     const restorePanel = () => setCollapsed(narrow.matches || localStorage.getItem(key) === 'true');
     restorePanel();
     narrow.onchange = restorePanel;
+    document.getElementById('open-filter').onclick = () => {
+        setCollapsed(false);
+        document.getElementById('field-path').focus();
+    };
     toggle.onclick = () => {
         setCollapsed(!panel.classList.contains('collapsed'));
         if (!narrow.matches) localStorage.setItem(key, panel.classList.contains('collapsed'));
@@ -252,6 +256,36 @@ function renderRaw(source, raw) {
     source.append(fragment);
 }
 
+// Arrays fan out without consuming a path segment. Keep the final field name.
+function filterFields(root, path, escaped) {
+    const parts = path.split('.').map(part => part.trim());
+    const matches = [];
+    let multiple = false;
+    function visit(node, depth) {
+        if (!isCollection(node)) return;
+        if (Array.isArray(node)) {
+            multiple = true;
+            for (const item of node) visit(item, depth);
+            return;
+        }
+        const field = parts[depth];
+        let key = escaped ? JSON.stringify(field) : field;
+        if (!Object.hasOwn(node, key)) {
+            if (!escaped) return;
+            key = Object.keys(node).find(k => k.includes('\\') && JSON.parse(k) === field);
+            if (key === undefined) return;
+        }
+        if (depth === parts.length - 1) matches.push({ [key]: node[key] });
+        else visit(node[key], depth + 1);
+    }
+    if (parts.every(Boolean)) visit(root, 0);
+    const result = multiple ? matches : matches[0] ?? [];
+    let source = JSON.stringify(result);
+    // Undo the extra quoting from parseForOutput(raw, true) for the filtered source.
+    if (escaped) source = source.replace(/"(?:\\.|[^"\\])*"/g, token => JSON.parse(token));
+    return { count: matches.length, source, value: escaped ? parseForOutput(source) : result };
+}
+
 let currentSource;
 function load() {
     // For raw responses, reading textContent avoids laying out a multi-megabyte line.
@@ -280,7 +314,13 @@ function load() {
         '<div id="editor-toolbar" role="group" aria-label="Format and copy">' +
         '<div class="view-modes" role="group" aria-label="View">' +
         '<button id="parsed" aria-label="Formatted" title="Formatted" aria-pressed="true">' + uiIcon('tree') + '<span>Formatted</span></button>' +
-        '<button id="raw" aria-label="Raw" title="Raw" aria-pressed="false">' + uiIcon('code') + '<span>Raw</span></button></div></div>' +
+        '<button id="raw" aria-label="Raw" title="Raw" aria-pressed="false">' + uiIcon('code') + '<span>Raw</span></button></div>' +
+        '<div class="field-filter">' +
+        '<button id="open-filter" title="Filter by field" aria-label="Filter by field">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4"/></svg></button>' +
+        '<label for="field-path">Filter by field <span id="filter-count" role="status"></span></label>' +
+        '<input id="field-path" type="search" placeholder="content.videoList.id" autocomplete="off" spellcheck="false">' +
+        '</div></div>' +
         '<div class="history-heading"><button id="history-toggle" aria-label="History" aria-controls="history-list">' +
         uiIcon('history') + '<span>History</span><span id="history-count"></span>' + uiIcon('right') + '</button>' +
         '<button id="clear-history-btn">Clear all</button></div>' +
@@ -288,7 +328,10 @@ function load() {
 
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
-    const renderOutput = initOutput(tree, () => raw);
+    const filter = document.getElementById('field-path');
+    const count = document.getElementById('filter-count');
+    let filtered, escapedJSON, activePath = '', timer;
+    const renderOutput = initOutput(tree, () => tree.hidden ? raw : filtered?.source ?? raw);
     initTheme();
     const parsedBtn = document.getElementById('parsed');
     const rawBtn = document.getElementById('raw');
@@ -296,10 +339,44 @@ function load() {
         if (isRaw && !source.firstChild) renderRaw(source, raw);
         source.hidden = !isRaw;
         tree.hidden = isRaw;
+        filter.parentElement.hidden = isRaw;
         parsedBtn.setAttribute('aria-pressed', String(!isRaw));
         rawBtn.setAttribute('aria-pressed', String(isRaw));
-        renderOutput(currentJSON);
+        renderOutput(isRaw ? currentJSON : filtered?.value ?? currentJSON);
     }
+    function applyFilter() {
+        clearTimeout(timer);
+        const path = filter.value.trim();
+        if (activePath === path) return;
+        activePath = path;
+        if (path) {
+            if (!escapedJSON && raw.includes('\\')) escapedJSON = parseForOutput(raw, true);
+            filtered = filterFields(escapedJSON ?? currentJSON, path, !!escapedJSON);
+            count.textContent = filtered.count ? filtered.count.toLocaleString() +
+                (filtered.count === 1 ? ' match' : ' matches') : 'No matches';
+        } else {
+            filtered = escapedJSON = undefined;
+            count.textContent = '';
+        }
+        renderOutput(filtered?.value ?? currentJSON, true);
+        tree.scrollTo(0, 0);
+    }
+    filter.oninput = event => {
+        clearTimeout(timer);
+        if (event.isComposing) return;
+        if (filter.value) timer = setTimeout(applyFilter, 180);
+        else applyFilter();
+    };
+    filter.oncompositionend = filter.onchange = applyFilter;
+    filter.onkeydown = event => {
+        // Keep shortcuts such as Select All inside the field, even for virtual trees.
+        if (event.key === 'Escape' && !filter.value && !event.isComposing) return;
+        event.stopPropagation();
+        if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === 'Escape') filter.value = '';
+        applyFilter();
+    };
     parsedBtn.onclick = () => switchView(false);
     rawBtn.onclick = () => switchView(true);
     switchView(false);
