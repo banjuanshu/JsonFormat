@@ -240,7 +240,9 @@ function renderRaw(source, raw) {
 
 let currentSource;
 function load() {
-    const raw = document.body.innerText;
+    // For raw responses, reading textContent avoids laying out a multi-megabyte line.
+    const raw = /json|^text\/plain$/.test(document.contentType)
+        ? document.body.textContent : document.body.innerText;
     if (!/^\s*[\[{]/.test(raw)) return;
     let currentJSON;
     try { currentJSON = parseForOutput(raw); } catch { return; }

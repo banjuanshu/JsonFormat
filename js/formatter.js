@@ -45,13 +45,16 @@ function valueToHTML(value, literal) {
     return output;
 }
 
+function leafToHTML(value, keepEscapes) {
+    if (JSON.isRawJSON?.(value)) return decorateWithSpan(value.rawJSON, "type-number");
+    if (keepEscapes && typeof value === "string") return valueToHTML(JSON.parse(value), value);
+    if (isCollection(value)) return Array.isArray(value) ? "[ ]" : "{ }";
+    return valueToHTML(value);
+}
+
 function jsonToHTML(json, keepEscapes) {
     function render(value) {
-        if (JSON.isRawJSON?.(value)) return decorateWithSpan(value.rawJSON, "type-number");
-        if (keepEscapes && typeof value === "string") {
-            return valueToHTML(JSON.parse(value), value);
-        }
-        if (!isCollection(value)) return valueToHTML(value);
+        if (!isCollection(value)) return leafToHTML(value, keepEscapes);
         const array = Array.isArray(value);
         const keys = Object.keys(value);
         if (!keys.length) return array ? "[ ]" : "{ }";

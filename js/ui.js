@@ -59,20 +59,22 @@ function initCopy(getCopyText) {
     return copy;
 }
 
+const windowRows = new WeakMap();
+
 function treeCopyText(row, source, action, keep) {
     if (action === "all") return prettyJson(source, 0, keep).text;
+    const record = windowRows.get(row);
     const path = [];
-    while (row.parentElement.matches("li")) {
+    while (!record && row.parentElement.matches("li")) {
         const item = row.parentElement;
         const key = row.querySelector(":scope > .property");
         const index = () => Array.prototype.indexOf.call(item.parentElement.children, item);
         path.unshift(key ? (keep ? key.textContent : JSON.parse(key.textContent)) : index());
         row = item.parentElement.parentElement;
     }
-    const name = path.at(-1);
+    const name = record ? record.key : path.at(-1);
     if (action === "key") return keep ? name.slice(1, -1) : name;
-    const root = parseForOutput(source, keep);
-    const value = path.reduce((parent, key) => parent[key], root);
+    const value = record ? record.value : path.reduce((parent, key) => parent[key], parseForOutput(source, keep));
     if (action === "value" && typeof value === "string") return keep ? value.slice(1, -1) : value;
     const node = action === "node" && typeof name === "string" ? { [name]: value } : value;
     const json = JSON.stringify(node, null, 4);
@@ -99,7 +101,7 @@ function bindTreeCopy(pane, getSource) {
             button.dataset.action = action;
             button.setAttribute("role", "menuitem");
             button.innerHTML = uiIcon(icon) + label;
-            button.disabled = action === "key" && !row.querySelector(":scope > .property");
+            button.disabled = action === "key" && typeof windowRows.get(row)?.key !== "string" && !row.querySelector(":scope > .property");
             button.onclick = async () => {
                 try {
                     await writeClipboard(converted ? row.textContent : treeCopyText(row, getSource(), action, pane.classList.contains("keep-escapes")));
@@ -251,7 +253,147 @@ function setCollapsed(button, collapsed) {
     foldLines.get(row).hidden = collapsed;
 }
 
-function initTree(output, getSource) {
+// Opening and closing lines share a record. Its end index lets folding skip a
+// whole subtree while preserving the line numbers of the expanded document.
+function indexJson(value, keep) {
+    const rows = [], branches = [];
+    let maxDepth = 0;
+    function visit(value, key, depth, parentPath, comma) {
+        const row = { value, key, depth, comma };
+        rows.push(row);
+        if (!isCollection(value)) return;
+        const array = Array.isArray(value);
+        const keys = array ? value : Object.keys(value);
+        if (!keys.length) return;
+        const label = typeof key === "string" && !keep ? JSON.stringify(key) : key;
+        row.path = depth === 1 ? "$" : parentPath + "[" + label + "]";
+        const unit = array ? "item" : "key";
+        row.summary = keys.length + " " + unit + (keys.length === 1 ? "" : "s");
+        maxDepth = Math.max(maxDepth, depth);
+        branches.push(row);
+        for (let i = 0; i < keys.length; i++) {
+            const child = array ? i : keys[i];
+            visit(value[child], child, depth + 1, row.path, i < keys.length - 1);
+        }
+        row.end = rows.length;
+        rows.push(row);
+    }
+    visit(value, undefined, 1, "", false);
+    return { rows, branches, maxDepth, keep };
+}
+
+function setupBranch(button, row, collapsed) {
+    const name = row.depth === 1 ? "Root" : typeof row.key === "number" ? "Item " + (row.key + 1) : row.key;
+    button.dataset.depth = row.depth;
+    button.dataset.path = row.path;
+    button.setAttribute("aria-label", name + ", " + row.summary);
+    button.setAttribute("aria-expanded", String(!collapsed));
+}
+
+// Keep DOM size proportional to the viewport even for hundreds of thousands of lines.
+function windowedTree(pane, index, getSource) {
+    const { rows, keep } = index;
+    const visible = new Uint32Array(rows.length);
+    const tree = document.createElement("div");
+    tree.id = "json";
+    tree.className = "windowed";
+    const gutter = document.createElement("div");
+    gutter.className = "line-numbers";
+    gutter.setAttribute("aria-hidden", "true");
+    gutter.style.setProperty("--digits", String(rows.length).length);
+    const numbers = document.createElement("div");
+    gutter.append(numbers);
+    pane.append(tree, gutter);
+    const lineHeight = 24; // Matches the tree CSS, which may still be loading in the viewer.
+    let count = 0, first = 0, last = 0;
+    function draw() {
+        const top = Math.min(count - 1, Math.floor(pane.scrollTop / lineHeight));
+        const bottom = top + Math.ceil(Math.min(pane.clientHeight, innerHeight) / lineHeight) + 1;
+        if ((first === 0 || first + 12 < top) && (last === count || last > bottom + 12)) return;
+        first = Math.max(0, top - 40);
+        last = Math.min(count, bottom + 40);
+        const fragment = document.createDocumentFragment();
+        const lines = [];
+        for (let i = first; i < last; i++) {
+            const line = visible[i];
+            const row = rows[line];
+            const { value, key, end, depth } = row;
+            const closing = end === line;
+            const el = document.createElement("div");
+            el.className = "hoverable";
+            el.style.setProperty("--indent", depth - 1);
+            windowRows.set(el, row);
+            lines.push(line + 1);
+            const array = Array.isArray(value);
+            let html = "";
+            if (!closing && typeof key === "string") {
+                html = decorateWithSpan(keep ? key : JSON.stringify(key), "property") + ": ";
+            }
+            if (closing) {
+                html = array ? "]" : "}";
+            } else if (end !== undefined) {
+                html += '<button class="collapser"></button>' + (array ? "[" : "{");
+                if (row.collapsed) {
+                    el.classList.add("collapsed");
+                    html += '<span class="ellipsis" data-count="' + row.summary + '"></span>' + (array ? "]" : "}");
+                }
+            } else {
+                html += leafToHTML(value, keep);
+            }
+            if (row.comma && (closing || row.collapsed || end === undefined)) html += ",";
+            el.innerHTML = html;
+            if (end !== undefined && !closing) setupBranch(el.querySelector("button"), row, row.collapsed);
+            fragment.append(el);
+        }
+        numbers.style.paddingTop = tree.style.paddingTop = first * lineHeight + "px";
+        numbers.textContent = lines.join("\n");
+        tree.replaceChildren(fragment);
+    }
+    function selectAll(event) {
+        if (pane.id !== "json-content" || pane.closest("[hidden]")) return;
+        if ((event.ctrlKey || event.metaKey) && event.key === "a") {
+            event.preventDefault();
+            window.getSelection().selectAllChildren(tree);
+        }
+    }
+    function copyAll(event) {
+        const selection = window.getSelection();
+        if (selection.isCollapsed || !event.clipboardData || pane.closest("[hidden]")) return;
+        const range = selection.getRangeAt(0);
+        const wholeTree = range.startContainer === tree && range.startOffset === 0 &&
+            range.endContainer === tree && range.endOffset === tree.childNodes.length;
+        if (!wholeTree && !selection.containsNode(tree, false)) return;
+        event.preventDefault();
+        event.clipboardData.setData("text/plain", prettyJson(getSource(), 0, keep).text);
+    }
+    const observer = new ResizeObserver(draw);
+    observer.observe(pane);
+    pane.addEventListener("scroll", draw);
+    document.addEventListener("keydown", selectAll);
+    document.addEventListener("copy", copyAll);
+    return {
+        refresh() {
+            count = 0;
+            for (let line = 0; line < rows.length; line++) {
+                visible[count++] = line;
+                if (rows[line].collapsed) line = rows[line].end;
+            }
+            numbers.style.paddingTop = tree.style.paddingTop = "0px";
+            numbers.style.height = tree.style.height = count * lineHeight + "px";
+            first = last = 0;
+            draw();
+            return count;
+        },
+        dispose() {
+            observer.disconnect();
+            pane.removeEventListener("scroll", draw);
+            document.removeEventListener("keydown", selectAll);
+            document.removeEventListener("copy", copyAll);
+        }
+    };
+}
+
+function initTree(output, getSource, showVisible) {
     bindTreeCopy(output, getSource);
     const toolbar = document.getElementById('editor-toolbar');
     const tools = document.createElement('div');
@@ -265,14 +407,24 @@ function initTree(output, getSource) {
     const collapse = document.getElementById("btn-collapse");
     const level = document.getElementById("level");
 
-    let nodes = [];
+    let nodes = [], index, windowed;
     let depthLimit = Infinity;
     const manualFolds = new Map();
 
     function applyFolds() {
-        for (const button of nodes) {
-            const collapsed = manualFolds.get(button.dataset.path) ?? (button.dataset.depth > depthLimit);
-            setCollapsed(button, collapsed);
+        for (const branch of index.branches) {
+            branch.collapsed = manualFolds.get(branch.path) ?? (branch.depth > depthLimit);
+        }
+        if (windowed) {
+            showVisible(windowed.refresh());
+        } else {
+            nodes.forEach((button, i) => setCollapsed(button, index.branches[i].collapsed));
+            let visible = 0;
+            for (let i = 0; i < index.rows.length; i++) {
+                visible++;
+                if (index.rows[i].collapsed) i = index.rows[i].end;
+            }
+            showVisible(visible);
         }
         level.value = !manualFolds.size && depthLimit > 0 && depthLimit < level.options.length
             ? String(depthLimit) : "";
@@ -287,62 +439,52 @@ function initTree(output, getSource) {
     bindTreeClicks(output, button => {
         const collapsed = !button.parentElement.classList.contains("collapsed");
         manualFolds.set(button.dataset.path, collapsed);
-        setCollapsed(button, collapsed);
-        level.value = "";
+        const focus = button === document.activeElement;
+        applyFolds();
+        if (focus && windowed) {
+            const buttons = output.querySelectorAll(".collapser");
+            Array.from(buttons).find(item => item.dataset.path === button.dataset.path)?.focus({ preventScroll: true });
+        }
     });
 
     expand.onclick = () => expandTo(Infinity);
     collapse.onclick = () => expandTo(0);
     level.onchange = () => expandTo(Number(level.value));
 
-    return function renderTree(value, reset = false) {
+    return function renderTree(value, nextIndex, reset = false) {
         if (reset) {
             depthLimit = Infinity;
             manualFolds.clear();
         }
+        windowed?.dispose();
+        windowed = null;
         nodes = [];
         level.length = 1;
         level.value = "";
         output.replaceChildren();
         expand.disabled = collapse.disabled = level.disabled = true;
+        index = nextIndex;
         if (value === undefined) return;
-        output.innerHTML = jsonToHTML(value, output.classList.contains("keep-escapes"));
-        numberTree(output, output.firstElementChild);
-        let maxDepth = 0;
-        for (const icon of output.querySelectorAll(".collapser")) {
-            const node = icon.parentElement;
-            const list = node.querySelector(":scope > ul");
-            const parentList = node.closest("ul");
-            const parent = parentList?.parentElement.querySelector(":scope > .collapser");
-            const depth = parent ? Number(parent.dataset.depth) + 1 : 1;
-            maxDepth = Math.max(maxDepth, depth);
-
-            const count = list.childElementCount;
-            const isArray = list.classList.contains("array");
-            const unit = isArray ? "item" : "key";
-            if (isArray) {
-                Array.from(list.children).forEach((item, index) => item.dataset.index = index);
-            }
-            const summary = count + " " + unit + (count === 1 ? "" : "s");
-            node.querySelector(":scope > .ellipsis").dataset.count = summary;
-
-            const button = document.createElement("button");
-            button.className = "collapser";
-            button.dataset.depth = depth;
-            // Key names and array indices keep manual folds stable across input edits.
-            const key = node.querySelector(":scope > .property")?.textContent;
-            const index = Number(node.parentElement.dataset.index);
-            button.dataset.path = parent ? parent.dataset.path + "[" + (key ?? index) + "]" : "$";
-            const name = parent ? key ?? "Item " + (index + 1) : "Root";
-            button.setAttribute("aria-label", name + ", " + summary);
-            icon.replaceWith(button);
-            nodes.push(button);
+        if (index.rows.length >= 10000) {
+            windowed = windowedTree(output, index, getSource);
+        } else {
+            output.innerHTML = jsonToHTML(value, index.keep);
+            numberTree(output, output.firstElementChild);
+            output.querySelectorAll(".collapser").forEach((icon, i) => {
+                const branch = index.branches[i];
+                const button = document.createElement("button");
+                button.className = "collapser";
+                setupBranch(button, branch, false);
+                icon.parentElement.querySelector(":scope > .ellipsis").dataset.count = branch.summary;
+                icon.replaceWith(button);
+                nodes.push(button);
+            });
         }
-        for (let i = 1; i <= maxDepth; i++) {
+        for (let i = 1; i <= index.maxDepth; i++) {
             level.add(new Option("Level " + i, i));
         }
         applyFolds();
-        expand.disabled = collapse.disabled = level.disabled = nodes.length === 0;
+        expand.disabled = collapse.disabled = level.disabled = index.branches.length === 0;
     };
 }
 
@@ -358,7 +500,15 @@ function initOutput(pane, getSource) {
     toolbar.prepend(controls);
     const selector = controls.querySelector("select");
     const keep = controls.querySelector("input");
-    const renderTree = initTree(pane, getSource);
+    const status = document.createElement("div");
+    status.className = "json-status";
+    status.innerHTML = '<span></span><span></span><span></span>';
+    const [total, visible, size] = status.children;
+    pane.parentElement.append(status);
+    let index;
+    const renderTree = initTree(pane, getSource, count => {
+        visible.textContent = count < index.rows.length ? count.toLocaleString() + " visible" : "";
+    });
     const modes = toolbar.querySelector(".view-modes");
     if (modes) toolbar.prepend(modes);
     const folds = toolbar.querySelector(".fold-tools");
@@ -366,7 +516,7 @@ function initOutput(pane, getSource) {
     notice.className = "output-notice";
     notice.setAttribute("role", "status");
     pane.before(notice);
-    let value, converted;
+    let value, converted, treeValue;
     const copy = initCopy(() => {
         if (pane.hidden) return getSource();
         return converted ?? prettyJson(getSource(), 0, keep.checked).text;
@@ -374,7 +524,17 @@ function initOutput(pane, getSource) {
 
     function render(next, reset = false) {
         hideMediaPreview();
+        if (reset || value !== next || typeof next === "string" || index?.keep !== keep.checked) {
+            treeValue = next !== undefined && keep.checked ? parseForOutput(getSource(), true) : next;
+            index = next === undefined ? null : indexJson(treeValue, keep.checked);
+        }
         value = next;
+        status.hidden = !index;
+        visible.textContent = "";
+        if (index) {
+            const lines = index.rows.length;
+            total.textContent = lines.toLocaleString() + (lines === 1 ? " JSON line" : " JSON lines");
+        }
         const format = selector.value;
         const json = format === "JSON";
         keep.disabled = !json || pane.hidden;
@@ -388,10 +548,10 @@ function initOutput(pane, getSource) {
         converted = undefined;
         if (pane.hidden) return;
         if (json || value === undefined) {
-            renderTree(value !== undefined && keep.checked ? parseForOutput(getSource(), true) : value, reset);
+            renderTree(treeValue, index, reset);
             return;
         }
-        renderTree(undefined, reset);
+        renderTree(undefined, null, reset);
         try {
             const result = convertJson(value, format);
             converted = result.text;
@@ -417,15 +577,21 @@ function initOutput(pane, getSource) {
         else render(value);
         pane.scrollTo(0, 0);
     };
-    return render;
+    return (next, reset = false) => {
+        if (next !== undefined) {
+            const bytes = new Blob([getSource()]).size;
+            size.textContent = formatBytes(bytes, false);
+            size.title = "Original JSON · " + bytes.toLocaleString() + " bytes";
+        }
+        render(next, reset);
+    };
 }
 
-function imageSize(bytes) {
-    if (!Number.isSafeInteger(bytes) || bytes <= 0) return "Unknown";
+function formatBytes(bytes, exact = true) {
     if (bytes < 1024) return bytes + " B";
     const power = Math.min(3, Math.floor(Math.log2(bytes) / 10));
     const unit = ["B", "KiB", "MiB", "GiB"][power];
-    return (bytes / (1024 ** power)).toFixed(2) + " " + unit + " (" + bytes.toLocaleString() + " B)";
+    return (bytes / (1024 ** power)).toFixed(2) + " " + unit + (exact ? " (" + bytes.toLocaleString() + " B)" : "");
 }
 
 function imageActions(image, filename, position) {
@@ -504,9 +670,18 @@ function imageActions(image, filename, position) {
     return actions;
 }
 
-async function showImageDetails(preview, image, link, signal, position) {
-    const width = image.naturalWidth, height = image.naturalHeight;
-    let filename = link.pathname.split("/").pop();
+function videoDuration(duration) {
+    if (!Number.isFinite(duration)) return "Unknown";
+    const seconds = Math.round(duration);
+    const parts = [Math.floor(seconds / 60) % 60, seconds % 60];
+    if (seconds >= 3600) parts.unshift(Math.floor(seconds / 3600));
+    return parts.map(part => String(part).padStart(2, "0")).join(":");
+}
+
+async function showMediaDetails(preview, media, link, filename, signal, position) {
+    const video = media instanceof HTMLVideoElement;
+    const width = video ? media.videoWidth : media.naturalWidth;
+    const height = video ? media.videoHeight : media.naturalHeight;
     try { filename = decodeURIComponent(filename); } catch { /* Keep malformed URL escapes as written. */ }
 
     const title = document.createElement("strong");
@@ -520,12 +695,15 @@ async function showImageDetails(preview, image, link, signal, position) {
         details.append(key, data);
         return data;
     }
-    // Resource Timing reports the file size after HTTP decompression, without headers.
-    const resource = performance.getEntriesByName(image.src, "resource").findLast(entry => entry.initiatorType === "img");
-    const bytes = resource?.decodedBodySize;
+    // A video range request only reports the size of the downloaded segment.
+    const resource = performance.getEntriesByName(media.src, "resource")
+        .findLast(entry => entry.initiatorType === (video ? "video" : "img"));
+    const bytes = (!video || resource?.responseStatus === 200) ? resource?.decodedBodySize : undefined;
     const mime = resource?.contentType;
     field("Dimensions", width && height ? width + " × " + height + " px" : "Unknown");
-    const size = field("File size", imageSize(bytes));
+    if (video) field("Duration", videoDuration(media.duration));
+    const size = field("File size", "Unknown");
+    const bitrate = video && field("Avg. bitrate", "Unknown");
     const type = field("Type", mime || "Unknown");
     if (width && height) {
         let gcd = width, remainder = height;
@@ -533,20 +711,36 @@ async function showImageDetails(preview, image, link, signal, position) {
         field("Ratio", width / gcd + ":" + height / gcd + " · " + (width * height).toLocaleString() + " pixels");
     }
     field("Source", link.host);
-    preview.replaceChildren(image, title, details, imageActions(image, filename, position));
+    // Keep the playing video attached so adding details never restarts playback.
+    if (!video) preview.replaceChildren(media);
+    preview.append(title, details);
+    if (!video) preview.append(imageActions(media, filename, position));
+    function updateSize(length) {
+        if (!Number.isSafeInteger(length) || length <= 0) return;
+        size.textContent = formatBytes(length);
+        if (video && Number.isFinite(media.duration) && media.duration > 0) {
+            const kbps = Math.round(length * 8 / media.duration / 1000);
+            bitrate.textContent = kbps.toLocaleString() + " kbps";
+        }
+    }
+    updateSize(bytes);
     position();
     if (bytes && mime) return;
 
     try {
-        const response = await fetch(image.src, {
+        const response = await fetch(media.src, {
             method: "HEAD", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal
         });
         if (signal.aborted || !response.ok) return;
         const headers = response.headers;
         const contentType = headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
-        if (contentType && !contentType.startsWith("image/") && contentType !== "application/octet-stream") return;
+        if (contentType && !contentType.startsWith(video ? "video/" : "image/") && contentType !== "application/octet-stream") return;
         if (!mime && contentType) type.textContent = contentType;
-        if (!bytes) size.textContent = imageSize(Number(headers.get("Content-Length")));
+        if (!bytes) {
+            const length = response.status === 206
+                ? headers.get("Content-Range")?.match(/\/(\d+)$/)?.[1] : headers.get("Content-Length");
+            updateSize(Number(length));
+        }
         const modified = Date.parse(headers.get("Last-Modified"));
         if (Number.isFinite(modified)) field("Modified", new Date(modified).toLocaleString());
         position();
@@ -558,7 +752,12 @@ let previewLink;
 function bindMediaPreview(pane) {
     pane.addEventListener("mouseover", event => {
         const link = event.target.closest("a");
-        if (!link || link === previewLink || !/\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp|mp4)$/i.test(link.pathname)) return;
+        if (!link || link === previewLink) return;
+        const video = /\.mp4$/i.test(link.pathname);
+        // Match CDN variants such as photo.jpg/p1032_l5 without altering the request URL.
+        const filename = video ? link.pathname.split("/").pop()
+            : link.pathname.match(/\/([^/]*\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp))(?:\/p\d+_[a-z]\d+)?$/i)?.[1];
+        if (!filename) return;
         hideMediaPreview();
         previewLink = link;
         hideMediaPreview = close;
@@ -566,7 +765,6 @@ function bindMediaPreview(pane) {
         preview.className = "image-preview";
         const request = new AbortController();
         const { signal } = request;
-        const video = /\.mp4$/i.test(link.pathname);
         const media = video ? document.createElement("video") : new Image();
         let leaveTimer;
         function position() {
@@ -579,18 +777,19 @@ function bindMediaPreview(pane) {
         const timer = setTimeout(() => {
             if (!link.isConnected || !link.matches(":hover")) return close();
             document.body.append(preview);
+            const showDetails = () => showMediaDetails(preview, media, link, filename, signal, position);
             if (video) {
                 media.controls = true;
                 media.muted = true;
                 media.autoplay = true;
                 media.playsInline = true;
-                media.onloadedmetadata = position;
+                media.onloadedmetadata = showDetails;
                 preview.append(media);
             } else {
                 preview.textContent = "Loading image…";
                 media.referrerPolicy = "no-referrer";
                 media.alt = "Image preview";
-                media.onload = () => showImageDetails(preview, media, link, signal, position);
+                media.onload = showDetails;
             }
             position();
             media.onerror = () => {
