@@ -256,34 +256,152 @@ function renderRaw(source, raw) {
     source.append(fragment);
 }
 
-// Arrays fan out without consuming a path segment. Keep the final field name.
-function filterFields(root, path, escaped) {
+// Keep matching branches for display, and collect the decoded values in source order.
+function filterFields(root, path, escapedRoot) {
     const parts = path.split('.').map(part => part.trim());
-    const matches = [];
-    let multiple = false;
+    const values = [];
+    function visit(node, depth, literal) {
+        if (!isCollection(node)) return;
+        if (Array.isArray(node)) {
+            const items = [];
+            for (let i = 0; i < node.length; i++) {
+                const item = visit(node[i], depth, literal?.[i]);
+                if (item !== undefined) items.push(item);
+            }
+            return items.length ? items : undefined;
+        }
+        const field = parts[depth];
+        if (!Object.hasOwn(node, field)) return;
+        let key = literal ? JSON.stringify(field) : field;
+        if (literal && !Object.hasOwn(literal, key)) {
+            key = Object.keys(literal).find(k => JSON.parse(k) === field);
+        }
+        if (depth === parts.length - 1) {
+            values.push(node[field]);
+            return { [key]: literal ? literal[key] : node[field] };
+        }
+        const child = visit(node[field], depth + 1, literal?.[key]);
+        if (child !== undefined) return { [key]: child };
+    }
+    const result = parts.every(Boolean) ? visit(root, 0, escapedRoot) ?? [] : [];
+    let source = JSON.stringify(result);
+    // Undo the extra quoting from parseForOutput(raw, true) for the filtered source.
+    if (escapedRoot) source = source.replace(/"(?:\\.|[^"\\])*"/g, token => JSON.parse(token));
+    return { values, source, value: escapedRoot ? parseForOutput(source) : result };
+}
+
+// A field can first appear in any item of an array.
+function fieldNames(root, parent) {
+    const parts = parent ? parent.split('.').map(part => part.trim()) : [];
+    const names = new Set();
     function visit(node, depth) {
         if (!isCollection(node)) return;
         if (Array.isArray(node)) {
-            multiple = true;
             for (const item of node) visit(item, depth);
-            return;
+        } else if (depth === parts.length) {
+            for (const key of Object.keys(node)) names.add(key);
+        } else if (Object.hasOwn(node, parts[depth])) {
+            visit(node[parts[depth]], depth + 1);
         }
-        const field = parts[depth];
-        let key = escaped ? JSON.stringify(field) : field;
-        if (!Object.hasOwn(node, key)) {
-            if (!escaped) return;
-            key = Object.keys(node).find(k => k.includes('\\') && JSON.parse(k) === field);
-            if (key === undefined) return;
-        }
-        if (depth === parts.length - 1) matches.push({ [key]: node[key] });
-        else visit(node[key], depth + 1);
     }
-    if (parts.every(Boolean)) visit(root, 0);
-    const result = multiple ? matches : matches[0] ?? [];
-    let source = JSON.stringify(result);
-    // Undo the extra quoting from parseForOutput(raw, true) for the filtered source.
-    if (escaped) source = source.replace(/"(?:\\.|[^"\\])*"/g, token => JSON.parse(token));
-    return { count: matches.length, source, value: escaped ? parseForOutput(source) : result };
+    visit(root, 0);
+    return [...names].filter(name => name && name === name.trim() && !name.includes('.'));
+}
+
+function initFieldSuggestions(input, root, applyFilter) {
+    const list = document.getElementById('field-options');
+    let parent, names, selected, timer;
+    function close() {
+        list.hidden = true;
+        input.setAttribute('aria-expanded', 'false');
+        input.removeAttribute('aria-activedescendant');
+    }
+    function select(option) {
+        selected?.setAttribute('aria-selected', 'false');
+        selected = option;
+        selected.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', selected.id);
+        selected.scrollIntoView({ block: 'nearest' });
+    }
+    function suggest() {
+        close();
+        const path = input.value.trim();
+        const dot = path.lastIndexOf('.');
+        const prefix = path.slice(dot + 1).trimStart();
+        const nextParent = dot < 0 ? '' : path.slice(0, dot);
+        if (path.startsWith('.') || path.includes('..')) return;
+        if (parent !== nextParent) {
+            parent = nextParent;
+            names = fieldNames(root, parent);
+        }
+        const lower = prefix.toLowerCase();
+        const choices = names.filter(name => name.toLowerCase().startsWith(lower));
+        if (!choices.length || choices.includes(prefix)) return;
+        list.replaceChildren();
+        for (const name of choices.slice(0, 20)) {
+            const option = document.createElement('div');
+            option.id = 'field-option-' + list.childElementCount;
+            option.setAttribute('role', 'option');
+            option.textContent = name;
+            option.onclick = () => complete(name);
+            list.append(option);
+        }
+        list.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+        select(list.firstElementChild);
+    }
+    function complete(name) {
+        input.value = parent ? parent + '.' + name : name;
+        input.setSelectionRange(input.value.length, input.value.length);
+        close();
+        applyFilter();
+    }
+    list.onmousedown = event => event.preventDefault();
+    input.onblur = close;
+    input.onchange = applyFilter;
+    input.oninput = input.oncompositionend = event => {
+        clearTimeout(timer);
+        if (event.isComposing) return close();
+        if (!input.value) {
+            close();
+            return applyFilter();
+        }
+        suggest();
+        // Keep the last tree visible while a partial segment is being completed.
+        if (list.hidden) timer = setTimeout(applyFilter, 180);
+    };
+    input.onkeydown = event => {
+        // Keep Select All in the field even for virtual trees.
+        const key = event.key;
+        if (key === 'Escape' && !input.value && list.hidden && !event.isComposing) return;
+        event.stopPropagation();
+        if (event.isComposing || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (key === 'ArrowDown' || key === 'ArrowUp') {
+            event.preventDefault();
+            if (list.hidden) return suggest();
+            const next = key === 'ArrowDown' ? selected.nextElementSibling : selected.previousElementSibling;
+            select(next || (key === 'ArrowDown' ? list.firstElementChild : list.lastElementChild));
+        } else if (!list.hidden && (key === 'Tab' || key === 'Enter')) {
+            event.preventDefault();
+            complete(selected.textContent);
+        } else if (key === 'Enter' || key === 'Escape') {
+            event.preventDefault();
+            clearTimeout(timer);
+            close();
+            if (key === 'Escape') input.value = '';
+            applyFilter();
+        }
+    };
+}
+
+function downloadValues(values, path, lines) {
+    const text = values.map(value => typeof value === 'string' ? value : JSON.stringify(value))
+        .join(lines ? '\n' : ',');
+    const link = document.createElement('a');
+    link.download = path.replace(/[\\/:*?"<>|]/g, '_') + (lines ? '-lines.txt' : '-comma.txt');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 }
 
 let currentSource;
@@ -319,7 +437,12 @@ function load() {
         '<button id="open-filter" title="Filter by field" aria-label="Filter by field">' +
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4"/></svg></button>' +
         '<label for="field-path">Filter by field <span id="filter-count" role="status"></span></label>' +
-        '<input id="field-path" type="search" placeholder="content.videoList.id" autocomplete="off" spellcheck="false">' +
+        '<input id="field-path" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
+        'aria-controls="field-options" placeholder="content.videoList.id" autocomplete="off" spellcheck="false">' +
+        '<div id="field-options" role="listbox" aria-label="Matching fields" hidden></div>' +
+        '<div id="field-downloads" hidden>' +
+        '<button id="download-comma" title="Download comma-separated values">' + uiIcon('download') + 'Comma list</button>' +
+        '<button id="download-lines" title="Download one value per line">' + uiIcon('download') + 'One per line</button></div>' +
         '</div></div>' +
         '<div class="history-heading"><button id="history-toggle" aria-label="History" aria-controls="history-list">' +
         uiIcon('history') + '<span>History</span><span id="history-count"></span>' + uiIcon('right') + '</button>' +
@@ -330,7 +453,8 @@ function load() {
     const source = document.getElementById('raw-json');
     const filter = document.getElementById('field-path');
     const count = document.getElementById('filter-count');
-    let filtered, escapedJSON, activePath = '', timer;
+    const downloads = document.getElementById('field-downloads');
+    let filtered, escapedJSON, activePath = '';
     const renderOutput = initOutput(tree, () => tree.hidden ? raw : filtered?.source ?? raw);
     initTheme();
     const parsedBtn = document.getElementById('parsed');
@@ -345,38 +469,26 @@ function load() {
         renderOutput(isRaw ? currentJSON : filtered?.value ?? currentJSON);
     }
     function applyFilter() {
-        clearTimeout(timer);
         const path = filter.value.trim();
         if (activePath === path) return;
         activePath = path;
         if (path) {
             if (!escapedJSON && raw.includes('\\')) escapedJSON = parseForOutput(raw, true);
-            filtered = filterFields(escapedJSON ?? currentJSON, path, !!escapedJSON);
-            count.textContent = filtered.count ? filtered.count.toLocaleString() +
-                (filtered.count === 1 ? ' match' : ' matches') : 'No matches';
+            filtered = filterFields(currentJSON, path, escapedJSON);
+            const size = filtered.values.length;
+            count.textContent = size ? size.toLocaleString() +
+                (size === 1 ? ' match' : ' matches') : 'No matches';
         } else {
             filtered = escapedJSON = undefined;
             count.textContent = '';
         }
+        downloads.hidden = !filtered?.values.length;
         renderOutput(filtered?.value ?? currentJSON, true);
         tree.scrollTo(0, 0);
     }
-    filter.oninput = event => {
-        clearTimeout(timer);
-        if (event.isComposing) return;
-        if (filter.value) timer = setTimeout(applyFilter, 180);
-        else applyFilter();
-    };
-    filter.oncompositionend = filter.onchange = applyFilter;
-    filter.onkeydown = event => {
-        // Keep shortcuts such as Select All inside the field, even for virtual trees.
-        if (event.key === 'Escape' && !filter.value && !event.isComposing) return;
-        event.stopPropagation();
-        if (event.isComposing || !['Enter', 'Escape'].includes(event.key)) return;
-        event.preventDefault();
-        if (event.key === 'Escape') filter.value = '';
-        applyFilter();
-    };
+    initFieldSuggestions(filter, currentJSON, applyFilter);
+    document.getElementById('download-comma').onclick = () => downloadValues(filtered.values, activePath, false);
+    document.getElementById('download-lines').onclick = () => downloadValues(filtered.values, activePath, true);
     parsedBtn.onclick = () => switchView(false);
     rawBtn.onclick = () => switchView(true);
     switchView(false);
