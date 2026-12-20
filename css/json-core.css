@@ -97,7 +97,8 @@ body:has(> .workspace) { display: flex; flex-direction: column; height: 100dvh; 
     position: fixed;
     z-index: 2147483647;
     pointer-events: none;
-    padding: 6px;
+    max-width: min(358px, 100vw - 16px);
+    padding: 8px;
     background: var(--bg-color);
     color: var(--muted);
     border: 1px solid var(--border-color);
@@ -105,12 +106,38 @@ body:has(> .workspace) { display: flex; flex-direction: column; height: 100dvh; 
     box-shadow: 0 6px 24px #112b5630;
     font: 12px system-ui, sans-serif;
 }
+.image-preview:has(img) { min-width: min(292px, calc(100vw - 16px)); }
 .image-preview img {
     display: block;
-    max-width: min(340px, 80vw);
-    max-height: min(260px, 45vh);
+    margin: 0 auto;
+    max-width: min(340px, 100vw - 34px);
+    max-height: min(240px, 40vh, max(48px, 100vh - 200px));
     border-radius: 4px;
+    background: repeating-conic-gradient(var(--border-color) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
 }
+.image-preview strong, .image-preview dd {
+    display: block;
+    color: var(--text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.image-preview strong {
+    padding: 8px 4px 5px;
+    margin-top: 8px;
+    border-top: 1px solid var(--border-color);
+    font-size: 13px;
+}
+.image-preview dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 12px;
+    line-height: 17px;
+    margin: 0 4px 2px;
+    font-variant-numeric: tabular-nums;
+}
+.image-preview dd { margin: 0; text-align: right; }
+.image-preview dd:first-of-type { font-weight: 600; color: var(--accent); }
 h2 { margin: 0 auto 0 0; gap: 9px; font-size: 15px; font-weight: 630; white-space: nowrap; }
 svg {
     width: 17px;

@@ -419,6 +419,63 @@ function initOutput(pane, getSource) {
     return render;
 }
 
+function imageSize(bytes) {
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) return "Unknown";
+    if (bytes < 1024) return bytes + " B";
+    const power = Math.min(3, Math.floor(Math.log2(bytes) / 10));
+    const unit = ["B", "KiB", "MiB", "GiB"][power];
+    return (bytes / (1024 ** power)).toFixed(2) + " " + unit + " (" + bytes.toLocaleString() + " B)";
+}
+
+async function showImageDetails(preview, image, link, signal, position) {
+    const width = image.naturalWidth, height = image.naturalHeight;
+    let filename = link.pathname.split("/").pop();
+    try { filename = decodeURIComponent(filename); } catch { /* Keep malformed URL escapes as written. */ }
+
+    const title = document.createElement("strong");
+    title.textContent = filename;
+    const details = document.createElement("dl");
+    function field(label, value) {
+        const key = document.createElement("dt");
+        const data = document.createElement("dd");
+        key.textContent = label;
+        data.textContent = value;
+        details.append(key, data);
+        return data;
+    }
+    // Resource Timing reports the file size after HTTP decompression, without headers.
+    const resource = performance.getEntriesByName(image.src, "resource").findLast(entry => entry.initiatorType === "img");
+    const bytes = resource?.decodedBodySize;
+    const mime = resource?.contentType;
+    field("Dimensions", width && height ? width + " × " + height + " px" : "Unknown");
+    const size = field("File size", imageSize(bytes));
+    const type = field("Type", mime || "Unknown");
+    if (width && height) {
+        let gcd = width, remainder = height;
+        while (remainder) [gcd, remainder] = [remainder, gcd % remainder];
+        field("Ratio", width / gcd + ":" + height / gcd + " · " + (width * height).toLocaleString() + " pixels");
+    }
+    field("Source", link.host);
+    preview.replaceChildren(image, title, details);
+    position();
+    if (bytes && mime) return;
+
+    try {
+        const response = await fetch(image.src, {
+            method: "HEAD", credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal
+        });
+        if (signal.aborted || !response.ok) return;
+        const headers = response.headers;
+        const contentType = headers.get("Content-Type")?.split(";")[0].trim().toLowerCase();
+        if (contentType && !contentType.startsWith("image/") && contentType !== "application/octet-stream") return;
+        if (!mime && contentType) type.textContent = contentType;
+        if (!bytes) size.textContent = imageSize(Number(headers.get("Content-Length")));
+        const modified = Date.parse(headers.get("Last-Modified"));
+        if (Number.isFinite(modified)) field("Modified", new Date(modified).toLocaleString());
+        position();
+    } catch { /* A blocked or unsupported HEAD request must not interrupt the preview. */ }
+}
+
 let hideImagePreview = () => {};
 function bindImagePreview(pane) {
     pane.addEventListener("mouseover", event => {
@@ -430,24 +487,28 @@ function bindImagePreview(pane) {
         preview.className = "image-preview";
         preview.textContent = "Loading image…";
         const image = new Image();
+        const request = new AbortController();
         image.referrerPolicy = "no-referrer";
         image.alt = "Image preview";
         function position() {
             const rect = link.getBoundingClientRect();
             preview.style.left = Math.max(6, Math.min(event.clientX, innerWidth - preview.offsetWidth - 8)) + "px";
-            preview.style.top = (rect.bottom + 10 + preview.offsetHeight <= innerHeight
-                ? rect.bottom + 10 : Math.max(6, rect.top - preview.offsetHeight - 10)) + "px";
+            const height = preview.offsetHeight;
+            const top = rect.bottom + 10 + height <= innerHeight - 6 ? rect.bottom + 10 : rect.top - height - 10;
+            preview.style.top = Math.max(6, Math.min(top, innerHeight - height - 6)) + "px";
         }
         const timer = setTimeout(() => {
             if (!link.isConnected || !link.matches(":hover")) return;
             document.body.append(preview);
             position();
-            image.onload = () => { preview.replaceChildren(image); position(); };
+            image.onload = () => showImageDetails(preview, image, link, request.signal, position);
             image.onerror = () => { preview.textContent = "Image unavailable"; position(); };
             image.src = link.href;
         }, 250);
         function close() {
             clearTimeout(timer);
+            image.onload = image.onerror = null;
+            request.abort();
             preview.remove();
             hideImagePreview = () => {};
             link.removeEventListener("mouseleave", close);
