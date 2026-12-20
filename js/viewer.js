@@ -290,6 +290,30 @@ function filterFields(root, path, escapedRoot) {
     return { values, source, value: escapedRoot ? parseForOutput(source) : result };
 }
 
+function isFieldName(name) {
+    return name && name === name.trim() && !/[.\r\n]/.test(name);
+}
+
+// Prefer a nested example and skip array indices, just as the filter does.
+function exampleFieldPath(node) {
+    if (!isCollection(node)) return '';
+    if (Array.isArray(node)) {
+        for (const item of node) {
+            const path = exampleFieldPath(item);
+            if (path) return path;
+        }
+        return '';
+    }
+    let first = '';
+    for (const key of Object.keys(node)) {
+        if (!isFieldName(key)) continue;
+        first ||= key;
+        const child = exampleFieldPath(node[key]);
+        if (child) return key + '.' + child;
+    }
+    return first;
+}
+
 // A field can first appear in any item of an array.
 function fieldNames(root, parent) {
     const parts = parent ? parent.split('.').map(part => part.trim()) : [];
@@ -305,7 +329,7 @@ function fieldNames(root, parent) {
         }
     }
     visit(root, 0);
-    return [...names].filter(name => name && name === name.trim() && !name.includes('.'));
+    return [...names].filter(isFieldName);
 }
 
 function initFieldSuggestions(input, root, applyFilter) {
@@ -438,7 +462,7 @@ function load() {
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M6 12h12M10 19h4"/></svg></button>' +
         '<label for="field-path">Filter by field <span id="filter-count" role="status"></span></label>' +
         '<input id="field-path" type="search" role="combobox" aria-autocomplete="list" aria-expanded="false" ' +
-        'aria-controls="field-options" placeholder="content.videoList.id" autocomplete="off" spellcheck="false">' +
+        'aria-controls="field-options" autocomplete="off" spellcheck="false">' +
         '<div id="field-options" role="listbox" aria-label="Matching fields" hidden></div>' +
         '<div id="field-downloads" hidden>' +
         '<button id="download-comma" title="Download comma-separated values">' + uiIcon('download') + 'Comma list</button>' +
@@ -452,6 +476,7 @@ function load() {
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
     const filter = document.getElementById('field-path');
+    filter.placeholder = exampleFieldPath(currentJSON) || 'Enter a field path';
     const count = document.getElementById('filter-count');
     const downloads = document.getElementById('field-downloads');
     let filtered, escapedJSON, activePath = '';
