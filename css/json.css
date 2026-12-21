@@ -57,7 +57,16 @@
     padding: 12px 14px 10px 18px;
 }
 .side-heading h2 svg { stroke-width: 2.2; }
-#panel-toggle { padding: 0; width: 33px; }
+#btn-share, #panel-toggle { padding: 0; width: 33px; }
+#btn-share { anchor-name: --share-button; }
+#btn-share svg { width: 18px; height: 18px; }
+body:has(#share-menu:popover-open) #btn-share { color: var(--accent); background: var(--tint); }
+#share-menu {
+    position-anchor: --share-button;
+    top: calc(anchor(bottom, 45px) + 5px);
+    right: 12px;
+    max-width: calc(100vw - 24px);
+}
 #panel-toggle svg { width: 19px; height: 19px; }
 #editor-toolbar {
     display: flex;

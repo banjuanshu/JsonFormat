@@ -256,6 +256,35 @@ function renderRaw(source, raw) {
     source.append(fragment);
 }
 
+function initShare() {
+    const storeUrl = 'https://chromewebstore.google.com/detail/json-format-easy-powerful/cacimhdphkcihjfpnpmmndgjjnnfoobm';
+    const menu = document.getElementById('share-menu');
+    const copy = document.getElementById('copy-store-link');
+    const label = copy.querySelector('span');
+    let timer;
+    menu.onbeforetoggle = () => {
+        clearTimeout(timer);
+        delete copy.dataset.result;
+        label.textContent = 'Copy store link';
+    };
+    copy.onclick = async () => {
+        clearTimeout(timer);
+        try {
+            await writeClipboard(storeUrl);
+            label.textContent = 'Link copied!';
+            copy.dataset.result = 'success';
+            timer = setTimeout(() => menu.hidePopover(), 1000);
+        } catch {
+            label.textContent = 'Copy failed';
+            copy.dataset.result = 'error';
+        }
+    };
+    document.getElementById('open-store-page').onclick = () => {
+        window.open(storeUrl, '_blank', 'noopener,noreferrer');
+        menu.hidePopover();
+    };
+}
+
 let currentSource;
 function load() {
     // For raw responses, reading textContent avoids laying out a multi-megabyte line.
@@ -280,6 +309,8 @@ function load() {
         '<div class="tree-pane" id="json-content"></div><pre id="raw-json" hidden></pre></section>' +
         '<aside id="right-panel" aria-label="JSON tools"><div id="resize-handle"></div><div class="panel">' +
         '<div class="side-heading"><h2>' + uiIcon('braces') + 'JSON tools</h2>' +
+        '<button id="btn-share" popovertarget="share-menu" title="Share JSON Format" aria-label="Share JSON Format">' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4m-6.8 7 6.8 4"/></svg></button>' +
         '<button id="btn-theme"></button><button id="panel-toggle" aria-controls="editor-toolbar">' + uiIcon('panel') + '</button></div>' +
         '<div id="editor-toolbar" role="group" aria-label="Format and copy">' +
         '<div class="view-modes" role="group" aria-label="View">' +
@@ -292,13 +323,17 @@ function load() {
         '<div class="history-heading"><button id="history-toggle" aria-label="History" aria-controls="history-list">' +
         uiIcon('history') + '<span>History</span><span id="history-count"></span>' + uiIcon('right') + '</button>' +
         '<button id="clear-history-btn">Clear all</button></div>' +
-        '<div id="history-list"></div></div></aside></main>';
+        '<div id="history-list"></div></div></aside></main>' +
+        '<div id="share-menu" class="tree-copy-menu" popover role="group" aria-label="Share JSON Format">' +
+        '<button id="copy-store-link">' + uiIcon('copy') + '<span aria-live="polite">Copy store link</span></button>' +
+        '<button id="open-store-page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v7M21 3 10 14M10 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>Open store page</button></div>';
 
     const tree = document.getElementById('json-content');
     const source = document.getElementById('raw-json');
     let filtered;
     const renderOutput = initOutput(tree, () => tree.hidden ? raw : filtered?.source ?? raw);
     initTheme();
+    initShare();
     const parsedBtn = document.getElementById('parsed');
     const rawBtn = document.getElementById('raw');
     function switchView(isRaw) {
